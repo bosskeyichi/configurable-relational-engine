@@ -1,0 +1,261 @@
+# =====================================================================
+# 个人关系智能引擎 · 湖仓数据底座 Compose（T4b 交付，数据侧组件）
+# 依据：docs/架构设计.md §8.1 双档剖面（ADR-17）· §8.2 端口与资源预算表
+# 运行位置：WSL2/Ubuntu 虚拟机（Windows 本机不跑 Docker）
+#   虚拟机 your-vm-host · 6 核 / 11G / 24G 可用
+#
+# 用法（在虚拟机内、本目录下）：
+#   cp .env.example .env          # 必须：填入密码，禁止把密码写进本文件
+#   docker compose --profile lite up -d        # 日常/演示兜底，约18-20G
+#   docker compose --profile full up -d        # 完整服务，Spark/Flink 不常驻，约18-19G
+#   docker compose --profile batch up -d       # 按需跑 Spark/Flink/DataX 批处理，跑完即 down
+#   full 档峰值压到24G内：批处理与在线服务分开跑，见 deploy/部署文档.md
+#
+# 端口（与架构 §8.2 一致，集中由 .env 覆盖）
+#   MySQL 3306 · MinIO 9000/9001 · Kafka 9092 · Nacos 8848/9848 · Redis 6379 · Neo4j 7474/7687
+#   Flink JobManager 8081 · Spark Master 8080/7077 · DataX 无端口（批处理容器）
+# =====================================================================
+name: campus-lake
+
+x-common: &common
+  restart: unless-stopped
+  networks: [campus-net]
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "3" }
+
+services:
+  # ---------------------------------------------------------------- MySQL 8（CDC 源库）
+  mysql:
+    <<: *common
+    image: mysql:8.0.36
+    profiles: [lite, full]
+    container_name: campus-mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --log-bin=mysql-bin
+      - --binlog_format=ROW
+      - --binlog_row_image=FULL
+      - --server-id=1
+      - --local-infile=1
+      - --max_connections=300
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置}
+      TZ: Asia/Shanghai
+    ports: ["${MYSQL_PORT:-3306}:3306"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits: { memory: "${MYSQL_MEM:-1500m}" }
+
+  # ---------------------------------------------------------------- Redis
+  redis:
+    <<: *common
+    image: redis:7.2-alpine
+    profiles: [lite, full]
+    container_name: campus-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    ports: ["${REDIS_PORT:-6379}:6379"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: "${REDIS_MEM:-512m}" }
+
+  # ---------------------------------------------------------------- MinIO（Hudi 的 S3 存储底座）
+  minio:
+    <<: *common
+    image: minio/minio:RELEASE.2024-06-13T22-53-53Z
+    profiles: [lite, full]
+    container_name: campus-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-campus}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?请在 .env 中设置}
+    ports: ["${MINIO_PORT:-9000}:9000", "${MINIO_CONSOLE_PORT:-9001}:9001"]
+    volumes: [minio-data:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: "${MINIO_MEM:-512m}" }
+
+  # ---------------------------------------------------------------- Kafka（KRaft，无 ZK）
+  kafka:
+    <<: *common
+    image: bitnami/kafka:3.6
+    profiles: [lite, full]
+    container_name: campus-kafka
+    environment:
+      KAFKA_CFG_NODE_ID: 1
+      KAFKA_CFG_PROCESS_ROLES: broker,controller
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_CFG_LOG_RETENTION_HOURS: 72
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    ports: ["${KAFKA_PORT:-9092}:9092"]
+    volumes: [kafka-data:/bitnami/kafka]
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+    deploy:
+      resources:
+        limits: { memory: "${KAFKA_MEM:-1024m}" }
+
+  # ---------------------------------------------------------------- Nacos（配置 + 注册中心，画像权重权威源）
+  nacos:
+    <<: *common
+    image: nacos/nacos-server:v2.3.2
+    profiles: [lite, full]
+    container_name: campus-nacos
+    environment:
+      MODE: standalone
+      PREFER_HOST_MODE: hostname
+      NACOS_AUTH_ENABLE: "true"
+      NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_KEY:-serverIdentity}
+      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_VALUE:-security}
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+    ports: ["${NACOS_PORT:-8848}:8848", "${NACOS_GRPC_PORT:-9848}:9848"]
+    volumes:
+      - nacos-data:/home/nacos/data
+      - ./nacos/configs:/home/nacos/init.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8848/nacos/v1/console/health/readiness || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 20
+    deploy:
+      resources:
+        limits: { memory: "${NACOS_MEM:-768m}" }
+
+  # ---------------------------------------------------------------- Flink（CDC 入湖，full 档才起）
+  flink-jobmanager:
+    <<: *common
+    image: flink:1.17.2-scala_2.12-java11
+    profiles: [batch]              # 按需：--profile batch 才起，full 默认不含
+    container_name: campus-flink-jm
+    command: jobmanager
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        jobmanager.memory.process.size: 1024m
+        taskmanager.numberOfTaskSlots: 2
+        execution.checkpointing.interval: 60s
+        state.backend: rocksdb
+        state.checkpoint-storage: filesystem
+        state.checkpoints.dir: file:///opt/flink/checkpoints
+        restart-strategy: fixed-delay
+        restart-strategy.fixed-delay.attempts: 10
+        restart-strategy.fixed-delay.delay: 10s
+    ports: ["${FLINK_UI_PORT:-8081}:8081"]
+    volumes:
+      - ./flink/sql:/opt/flink/sql:ro
+      - flink-checkpoints:/opt/flink/checkpoints
+    depends_on:
+      kafka: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { memory: "${FLINK_JM_MEM:-1024m}" }
+
+  flink-taskmanager:
+    <<: *common
+    image: flink:1.17.2-scala_2.12-java11
+    profiles: [batch]
+    container_name: campus-flink-tm
+    command: taskmanager
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.memory.process.size: 1536m
+        taskmanager.numberOfTaskSlots: 2
+    depends_on: [flink-jobmanager]
+    volumes: [flink-checkpoints:/opt/flink/checkpoints]
+    deploy:
+      resources:
+        limits: { memory: "${FLINK_TM_MEM:-1536m}" }
+
+  # ---------------------------------------------------------------- Spark（画像批处理，full 档才起独立集群）
+  spark-master:
+    <<: *common
+    image: bitnami/spark:3.5.1
+    profiles: [batch]
+    container_name: campus-spark-master
+    environment:
+      SPARK_MODE: master
+      SPARK_RPC_AUTHENTICATION_ENABLED: "no"
+    ports: ["${SPARK_UI_PORT:-8080}:8080", "${SPARK_MASTER_PORT:-7077}:7077"]
+    volumes:
+      - ../spark/jobs:/opt/jobs:ro
+      - ../spark/conf:/opt/conf:ro
+      - spark-warehouse:/opt/warehouse
+    deploy:
+      resources:
+        limits: { memory: "${SPARK_MASTER_MEM:-1024m}" }
+
+  spark-worker:
+    <<: *common
+    image: bitnami/spark:3.5.1
+    profiles: [batch]
+    container_name: campus-spark-worker
+    environment:
+      SPARK_MODE: worker
+      SPARK_MASTER_URL: spark://spark-master:7077
+      SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEM:-2g}
+      SPARK_WORKER_CORES: 2
+    depends_on: [spark-master]
+    volumes:
+      - ../spark/jobs:/opt/jobs:ro
+      - ../spark/conf:/opt/conf:ro
+      - spark-warehouse:/opt/warehouse
+    deploy:
+      resources:
+        limits: { memory: "${SPARK_WORKER_MEM:-2g}" }
+
+  # ---------------------------------------------------------------- DataX（回写 MySQL）
+  datax:
+    <<: *common
+    image: openjdk:8-jre-slim
+    profiles: [batch]
+    container_name: campus-datax
+    entrypoint: ["/bin/sh", "-c", "tail -f /dev/null"]
+    volumes:
+      - ../datax:/opt/datax:ro
+    deploy:
+      resources:
+        limits: { memory: "${DATAX_MEM:-512m}" }
+
+volumes:
+  mysql-data: {}
+  redis-data: {}
+  minio-data: {}
+  kafka-data: {}
+  nacos-data: {}
+  flink-checkpoints: {}
+  spark-warehouse: {}
+
+networks:
+  campus-net:
+    driver: bridge
+    name: campus-net

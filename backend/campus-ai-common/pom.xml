@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.campus</groupId>
+    <artifactId>campus-realtime-ai</artifactId>
+    <version>1.0.0</version>
+  </parent>
+
+  <!--
+    AI 共用底座：LLM 客户端、提示词、统一响应与异常、AI 配置 POJO。
+
+    为什么单独成模块：ai-service（NL2SQL / 向量回填 / 时序问答）与
+    ai-report-service（画像报告 / 周报）需要同一套 LLM 调用与提示词。
+    复制一份意味着以后改 PromptBuilder 要改两处，两份迟早分叉——
+    这是拆服务最容易留下的债。抽成共享模块后只有一份实现。
+
+    放这里的边界：
+      * 纯 POJO、HTTP 客户端、提示词拼装（无数据库、无 Spring MVC 自动配置）
+      * 不放 Repository / DataSource：那是各服务自己的数据职责，
+        共享会把两个服务的数据源绑在一起
+  -->
+  <artifactId>campus-ai-common</artifactId>
+  <name>campus-ai-common</name>
+
+  <dependencies>
+    <!-- 场景配置刷新链路（SceneConfigFetcher）。PromptBuilder 要把术语表拼进提示词，
+         而术语来自 scene/model 接口——这条链路在 campus-common，不复制。 -->
+    <dependency>
+      <groupId>com.campus</groupId>
+      <artifactId>campus-common</artifactId>
+      <version>1.0.0</version>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+  </dependencies>
+</project>

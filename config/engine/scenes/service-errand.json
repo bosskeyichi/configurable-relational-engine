@@ -1,0 +1,1331 @@
+{
+  "scene": {
+    "id": "service-errand",
+    "name": "跑腿代办",
+    "version": "1.0.0",
+    "status": "draft",
+    "summary": "发布→接单→取件→送达→确认五段时间戳事件流，含超时预警与熟人担保关系；用来验证同一套引擎换配置即可承载第二个业务流程",
+    "owner": "architect",
+    "locale": "zh-CN"
+  },
+  "entityTypes": [
+    {
+      "key": "requester",
+      "label": "委托人",
+      "graphLabel": "ErrandRequester",
+      "idPrefix": "EQ",
+      "businessKey": [
+        "requesterId"
+      ],
+      "attributes": [
+        "publishCount",
+        "avgRatingGiven",
+        "cancelCount"
+      ]
+    },
+    {
+      "key": "runner",
+      "label": "跑腿者",
+      "graphLabel": "ErrandRunner",
+      "idPrefix": "RN",
+      "businessKey": [
+        "runnerId"
+      ],
+      "attributes": [
+        "acceptCount",
+        "finishCount",
+        "runnerRatingScore",
+        "onTimeRate",
+        "trustScore"
+      ]
+    },
+    {
+      "key": "errand",
+      "label": "跑腿单",
+      "graphLabel": "Errand",
+      "idPrefix": "ER",
+      "businessKey": [
+        "errandId"
+      ],
+      "attributes": [
+        "fee",
+        "distanceKm",
+        "urgeLevel",
+        "status",
+        "publishAt",
+        "acceptAt",
+        "pickupAt",
+        "deliverAt",
+        "confirmAt",
+        "slaSeconds",
+        "overdueSeconds",
+        "costSeconds",
+        "stars"
+      ]
+    },
+    {
+      "key": "station",
+      "label": "取送站点",
+      "graphLabel": "ErrandStation",
+      "idPrefix": "ES",
+      "businessKey": [
+        "stationCode"
+      ],
+      "attributes": [
+        "centerLng",
+        "centerLat",
+        "congestion"
+      ]
+    },
+    {
+      "key": "guarantor",
+      "label": "担保人",
+      "graphLabel": "Guarantor",
+      "idPrefix": "GR",
+      "businessKey": [
+        "guarantorId"
+      ],
+      "attributes": [
+        "guaranteeCount",
+        "weight",
+        "intimacy"
+      ]
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "PUBLISHES_ERRAND",
+      "label": "发布跑腿单",
+      "from": "requester",
+      "to": "errand",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "ACCEPTS_ERRAND",
+      "label": "接单",
+      "from": "runner",
+      "to": "errand",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "one",
+      "attributes": [
+        "acceptAt",
+        "quotePrice"
+      ]
+    },
+    {
+      "key": "PICKS_UP_AT",
+      "label": "取件于",
+      "from": "errand",
+      "to": "station",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "one",
+      "attributes": []
+    },
+    {
+      "key": "DELIVERS_TO",
+      "label": "送达至",
+      "from": "errand",
+      "to": "station",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "one",
+      "attributes": []
+    },
+    {
+      "key": "GUARANTEES",
+      "label": "担保",
+      "from": "guarantor",
+      "to": [
+        "runner",
+        "requester"
+      ],
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": [
+        "weight",
+        "sinceAt"
+      ],
+      "toRoleField": "targetRole"
+    },
+    {
+      "key": "KNOWS",
+      "label": "熟人关系",
+      "from": [
+        "runner",
+        "requester",
+        "guarantor"
+      ],
+      "to": [
+        "runner",
+        "requester",
+        "guarantor"
+      ],
+      "directed": false,
+      "temporal": false,
+      "cardinality": "many",
+      "attributes": [
+        "intimacy"
+      ]
+    },
+    {
+      "key": "REVIEWS_ERRAND",
+      "label": "评价跑腿单",
+      "from": [
+        "requester",
+        "runner"
+      ],
+      "to": "errand",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "one",
+      "attributes": [
+        "stars"
+      ]
+    },
+    {
+      "key": "VOUCH_KNOWS",
+      "label": "担保认识",
+      "from": [
+        "guarantor"
+      ],
+      "to": [
+        "runner",
+        "requester"
+      ],
+      "directed": true,
+      "temporal": false,
+      "cardinality": "many",
+      "attributes": [
+        "intimacy"
+      ],
+      "toRoleField": "targetRole"
+    }
+  ],
+  "eventTypes": [
+    {
+      "key": "ERRAND_PUBLISHED",
+      "label": "跑腿单发布",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.errandId"
+      ],
+      "payload": [
+        {
+          "name": "errandId",
+          "type": "string"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "string"
+        },
+        {
+          "name": "requesterId",
+          "type": "string"
+        },
+        {
+          "name": "pickupStation",
+          "type": "string"
+        },
+        {
+          "name": "deliverStation",
+          "type": "string"
+        },
+        {
+          "name": "fee",
+          "type": "number",
+          "unit": "元"
+        },
+        {
+          "name": "distanceKm",
+          "type": "number",
+          "unit": "公里"
+        },
+        {
+          "name": "urgeLevel",
+          "type": "integer"
+        },
+        {
+          "name": "slaSeconds",
+          "type": "integer",
+          "unit": "秒"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "published"
+          ]
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "PUBLISHES_ERRAND",
+          "from": "$.requesterId",
+          "to": "$.errandId",
+          "validFrom": "$.occurredAt"
+        },
+        {
+          "kind": "relation.upsert",
+          "relation": "PICKS_UP_AT",
+          "from": "$.errandId",
+          "to": "$.pickupStation"
+        },
+        {
+          "kind": "relation.upsert",
+          "relation": "DELIVERS_TO",
+          "from": "$.errandId",
+          "to": "$.deliverStation"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "fee",
+          "value": "$.fee",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "distanceKm",
+          "value": "$.distanceKm",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "urgeLevel",
+          "value": "$.urgeLevel",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "slaSeconds",
+          "value": "$.slaSeconds",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "status",
+          "value": "$.status",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "publishAt",
+          "value": "$.occurredAt",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "requester",
+          "instance": "$.requesterId",
+          "key": "publishCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "ERRAND_ACCEPTED",
+      "label": "跑腿者接单",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.errandId",
+        "$.runnerId"
+      ],
+      "payload": [
+        {
+          "name": "errandId",
+          "type": "string"
+        },
+        {
+          "name": "runnerId",
+          "type": "string"
+        },
+        {
+          "name": "quotePrice",
+          "type": "number",
+          "unit": "元"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "accepted"
+          ]
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "ACCEPTS_ERRAND",
+          "from": "$.runnerId",
+          "to": "$.errandId",
+          "validFrom": "$.occurredAt",
+          "properties": {
+            "quotePrice": "$.quotePrice",
+            "acceptAt": "$.occurredAt"
+          }
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "status",
+          "value": "$.status",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "acceptAt",
+          "value": "$.occurredAt",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "runner",
+          "instance": "$.runnerId",
+          "key": "acceptCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "ERRAND_PICKED_UP",
+      "label": "取件完成",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.errandId",
+        "$.pickedAt"
+      ],
+      "payload": [
+        {
+          "name": "errandId",
+          "type": "string"
+        },
+        {
+          "name": "runnerId",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "picked"
+          ]
+        },
+        {
+          "name": "pickedAt",
+          "type": "timestamp"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "status",
+          "value": "$.status",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "pickupAt",
+          "value": "$.pickedAt",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "ERRAND_DELIVERED",
+      "label": "送达完成",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.errandId",
+        "$.deliveredAt"
+      ],
+      "payload": [
+        {
+          "name": "errandId",
+          "type": "string"
+        },
+        {
+          "name": "runnerId",
+          "type": "string"
+        },
+        {
+          "name": "overdueSeconds",
+          "type": "integer",
+          "unit": "秒"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "delivered"
+          ]
+        },
+        {
+          "name": "deliveredAt",
+          "type": "timestamp"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "status",
+          "value": "$.status",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "deliverAt",
+          "value": "$.deliveredAt",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "overdueSeconds",
+          "value": "$.overdueSeconds",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "ERRAND_CONFIRMED",
+      "label": "委托人确认",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.errandId",
+        "$.confirmedAt"
+      ],
+      "payload": [
+        {
+          "name": "errandId",
+          "type": "string"
+        },
+        {
+          "name": "runnerId",
+          "type": "string"
+        },
+        {
+          "name": "costSeconds",
+          "type": "integer",
+          "unit": "秒"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "confirmed"
+          ]
+        },
+        {
+          "name": "confirmedAt",
+          "type": "timestamp"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.close",
+          "relation": "ACCEPTS_ERRAND",
+          "from": "$.runnerId",
+          "to": "$.errandId",
+          "validTo": "$.confirmedAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "status",
+          "value": "$.status",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "confirmAt",
+          "value": "$.confirmedAt",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "costSeconds",
+          "value": "$.costSeconds",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "runner",
+          "instance": "$.runnerId",
+          "key": "finishCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "metric.observe",
+          "metric": "onTimeRate",
+          "entity": "runner",
+          "instance": "$.runnerId",
+          "value": "$.costSeconds",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "ERRAND_CANCELLED",
+      "label": "跑腿单取消",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.errandId",
+        "$.reason"
+      ],
+      "payload": [
+        {
+          "name": "errandId",
+          "type": "string"
+        },
+        {
+          "name": "requesterId",
+          "type": "string"
+        },
+        {
+          "name": "reason",
+          "type": "enum",
+          "values": [
+            "requester",
+            "runner",
+            "timeout"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "cancelled"
+          ]
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "attribute.delta",
+          "entity": "requester",
+          "instance": "$.requesterId",
+          "key": "cancelCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "status",
+          "value": "$.status",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "GUARANTEE_VOUCHED",
+      "label": "熟人担保",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.guarantorId",
+        "$.targetId"
+      ],
+      "payload": [
+        {
+          "name": "sourceRole",
+          "type": "enum",
+          "values": [
+            "guarantor",
+            "runner",
+            "requester"
+          ]
+        },
+        {
+          "name": "guarantorId",
+          "type": "string"
+        },
+        {
+          "name": "targetRole",
+          "type": "enum",
+          "values": [
+            "runner",
+            "requester"
+          ]
+        },
+        {
+          "name": "targetId",
+          "type": "string"
+        },
+        {
+          "name": "weight",
+          "type": "number"
+        },
+        {
+          "name": "intimacy",
+          "type": "integer"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "GUARANTEES",
+          "from": "$.guarantorId",
+          "to": "$.targetId",
+          "validFrom": "$.occurredAt",
+          "properties": {
+            "weight": "$.weight",
+            "sinceAt": "$.occurredAt"
+          }
+        },
+        {
+          "kind": "relation.upsert",
+          "relation": "VOUCH_KNOWS",
+          "from": "$.guarantorId",
+          "to": "$.targetId",
+          "properties": {
+            "intimacy": "$.intimacy"
+          }
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "guarantor",
+          "instance": "$.guarantorId",
+          "key": "guaranteeCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "ERRAND_REVIEWED",
+      "label": "跑腿评价",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.errandId",
+        "$.reviewerRole"
+      ],
+      "payload": [
+        {
+          "name": "errandId",
+          "type": "string"
+        },
+        {
+          "name": "runnerId",
+          "type": "string"
+        },
+        {
+          "name": "reviewerRole",
+          "type": "enum",
+          "values": [
+            "requester",
+            "runner"
+          ]
+        },
+        {
+          "name": "reviewerId",
+          "type": "string"
+        },
+        {
+          "name": "stars",
+          "type": "integer"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "REVIEWS_ERRAND",
+          "from": "$.reviewerId",
+          "to": "$.errandId",
+          "validFrom": "$.occurredAt",
+          "properties": {
+            "stars": "$.stars"
+          }
+        },
+        {
+          "kind": "metric.observe",
+          "metric": "runnerRatingScore",
+          "entity": "runner",
+          "instance": "$.runnerId",
+          "value": "$.stars",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "errand",
+          "instance": "$.errandId",
+          "key": "stars",
+          "value": "$.stars",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    }
+  ],
+  "attributes": [
+    {
+      "key": "publishCount",
+      "label": "累计发布数",
+      "valueType": "integer",
+      "aggregation": "count",
+      "owner": "requester",
+      "pii": false
+    },
+    {
+      "key": "avgRatingGiven",
+      "label": "平均给分",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "requester",
+      "pii": false
+    },
+    {
+      "key": "cancelCount",
+      "label": "累计取消数",
+      "valueType": "integer",
+      "aggregation": "count",
+      "owner": "requester",
+      "pii": false
+    },
+    {
+      "key": "acceptCount",
+      "label": "累计接单数",
+      "valueType": "integer",
+      "aggregation": "count",
+      "owner": "runner",
+      "pii": false
+    },
+    {
+      "key": "finishCount",
+      "label": "累计完成数",
+      "valueType": "integer",
+      "aggregation": "count",
+      "owner": "runner",
+      "pii": false
+    },
+    {
+      "key": "runnerRatingScore",
+      "label": "信誉评分",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "runner",
+      "pii": false
+    },
+    {
+      "key": "onTimeRate",
+      "label": "准时率",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "runner",
+      "pii": false
+    },
+    {
+      "key": "trustScore",
+      "label": "信任分",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "runner",
+      "pii": false
+    },
+    {
+      "key": "guaranteeCount",
+      "label": "累计担保数",
+      "valueType": "integer",
+      "aggregation": "count",
+      "owner": "guarantor",
+      "pii": false
+    },
+    {
+      "key": "fee",
+      "label": "跑腿费",
+      "valueType": "number",
+      "unit": "元",
+      "aggregation": "last",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "distanceKm",
+      "label": "配送距离",
+      "valueType": "number",
+      "unit": "公里",
+      "aggregation": "last",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "urgeLevel",
+      "label": "紧急程度",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "status",
+      "label": "单据状态",
+      "valueType": "string",
+      "aggregation": "last",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "publishAt",
+      "label": "发布时间",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "acceptAt",
+      "label": "接单时间",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "pickupAt",
+      "label": "取件时间",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "deliverAt",
+      "label": "送达时间",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "confirmAt",
+      "label": "确认时间",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "slaSeconds",
+      "label": "承诺时长",
+      "valueType": "integer",
+      "unit": "秒",
+      "aggregation": "last",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "overdueSeconds",
+      "label": "超时秒数",
+      "valueType": "integer",
+      "unit": "秒",
+      "aggregation": "last",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "costSeconds",
+      "label": "履约耗时",
+      "valueType": "integer",
+      "unit": "秒",
+      "aggregation": "avg",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "stars",
+      "label": "评价星级",
+      "valueType": "integer",
+      "aggregation": "avg",
+      "owner": "errand",
+      "pii": false
+    },
+    {
+      "key": "centerLng",
+      "label": "站点经度",
+      "valueType": "number",
+      "unit": "度",
+      "aggregation": "last",
+      "owner": "station",
+      "pii": false
+    },
+    {
+      "key": "centerLat",
+      "label": "站点纬度",
+      "valueType": "number",
+      "unit": "度",
+      "aggregation": "last",
+      "owner": "station",
+      "pii": false
+    },
+    {
+      "key": "congestion",
+      "label": "站点拥堵度",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "station",
+      "pii": false
+    },
+    {
+      "key": "quotePrice",
+      "label": "报价",
+      "valueType": "number",
+      "unit": "元",
+      "aggregation": "last",
+      "owner": "runner",
+      "pii": false
+    },
+    {
+      "key": "weight",
+      "label": "担保权重",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "guarantor",
+      "pii": false
+    },
+    {
+      "key": "sinceAt",
+      "label": "担保起始",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "guarantor",
+      "pii": false
+    },
+    {
+      "key": "intimacy",
+      "label": "亲密度",
+      "valueType": "integer",
+      "aggregation": "avg",
+      "owner": "guarantor",
+      "pii": false
+    }
+  ],
+  "metrics": [
+    {
+      "key": "avgCostMin",
+      "label": "平均履约分钟",
+      "kind": "expression",
+      "inputs": [
+        "costSeconds"
+      ],
+      "expression": "costSeconds / 60",
+      "weight": 0.15
+    },
+    {
+      "key": "errandCompletionRate",
+      "label": "完成率",
+      "kind": "ratio",
+      "inputs": [
+        "finishCount",
+        "acceptCount"
+      ],
+      "expression": "finishCount / max(acceptCount, 1)",
+      "weight": 0.25
+    },
+    {
+      "key": "runnerRatingScore",
+      "label": "信誉评分",
+      "kind": "weighted",
+      "inputs": [
+        "stars",
+        "onTimeRate",
+        "cancelCount"
+      ],
+      "expression": "stars * 0.6 + onTimeRate * 0.3 + cancelCount * 0.1",
+      "weight": 0.35
+    },
+    {
+      "key": "onTimeRate",
+      "label": "准时率",
+      "kind": "ratio",
+      "inputs": [
+        "overdueSeconds",
+        "costSeconds"
+      ],
+      "expression": "1 - overdueSeconds / max(costSeconds, 1)",
+      "weight": 0.25
+    },
+    {
+      "key": "punctualityScore",
+      "label": "准时分",
+      "kind": "expression",
+      "inputs": [
+        "overdueSeconds",
+        "slaSeconds"
+      ],
+      "expression": "max(0, 1 - overdueSeconds / max(slaSeconds, 1))"
+    },
+    {
+      "key": "trustScore",
+      "label": "信任分",
+      "kind": "expression",
+      "inputs": [
+        "runnerRatingScore",
+        "punctualityScore",
+        "errandCompletionRate"
+      ],
+      "expression": "runnerRatingScore * 0.4 + punctualityScore * 0.4 + errandCompletionRate * 0.2"
+    },
+    {
+      "key": "guaranteeStrength",
+      "label": "担保强度",
+      "kind": "expression",
+      "inputs": [
+        "weight",
+        "intimacy",
+        "guaranteeCount"
+      ],
+      "expression": "weight * 0.5 + intimacy / 5 * 0.3 + min(guaranteeCount, 10) / 10 * 0.2"
+    }
+  ],
+  "rules": [
+    {
+      "key": "ACCEPT_TIMEOUT",
+      "label": "接单超时预警",
+      "kind": "threshold",
+      "inputs": [
+        "publishAt",
+        "acceptAt"
+      ],
+      "expression": "now() - publishAt > 600",
+      "severity": "high",
+      "cooldownHours": 1
+    },
+    {
+      "key": "PICKUP_TIMEOUT",
+      "label": "取件超时预警",
+      "kind": "threshold",
+      "inputs": [
+        "acceptAt",
+        "pickupAt"
+      ],
+      "expression": "now() - acceptAt > 1200",
+      "severity": "high",
+      "cooldownHours": 1
+    },
+    {
+      "key": "DELIVER_TIMEOUT",
+      "label": "送达超时预警",
+      "kind": "threshold",
+      "inputs": [
+        "slaSeconds",
+        "overdueSeconds"
+      ],
+      "expression": "overdueSeconds > 0",
+      "severity": "medium",
+      "cooldownHours": 2
+    },
+    {
+      "key": "SLA_RISK",
+      "label": "履约时长逼近承诺",
+      "kind": "score",
+      "inputs": [
+        "costSeconds",
+        "slaSeconds"
+      ],
+      "expression": "costSeconds / max(slaSeconds, 1) > 0.8",
+      "severity": "medium",
+      "cooldownHours": 4
+    },
+    {
+      "key": "LOW_TRUST_RUNNER",
+      "label": "跑腿者信任分过低",
+      "kind": "threshold",
+      "inputs": [
+        "trustScore"
+      ],
+      "expression": "trustScore < 3.0",
+      "severity": "medium",
+      "cooldownHours": 24
+    },
+    {
+      "key": "WEAK_GUARANTEE",
+      "label": "担保强度不足",
+      "kind": "threshold",
+      "inputs": [
+        "guaranteeStrength"
+      ],
+      "expression": "guaranteeStrength < 0.4",
+      "severity": "low",
+      "cooldownHours": 12
+    },
+    {
+      "key": "CANCEL_RATE_HIGH",
+      "label": "取消率过高",
+      "kind": "score",
+      "inputs": [
+        "cancelCount",
+        "publishCount"
+      ],
+      "expression": "cancelCount / max(publishCount, 1) > 0.3",
+      "severity": "medium",
+      "cooldownHours": 24
+    }
+  ],
+  "terminology": {
+    "errand": "跑腿单",
+    "runner": "跑腿者",
+    "requester": "委托人",
+    "guarantor": "担保人",
+    "station": "取送站点",
+    "trustScore": "信任分",
+    "guaranteeStrength": "担保强度",
+    "punctualityScore": "准时分",
+    "overdueSeconds": "超时秒数"
+  },
+  "views": [
+    {
+      "key": "errandBoard",
+      "label": "跑腿单看板",
+      "kind": "list",
+      "entry": "errand",
+      "fields": [
+        "fee",
+        "distanceKm",
+        "urgeLevel",
+        "status"
+      ]
+    },
+    {
+      "key": "errandTimeline",
+      "label": "单据时间线",
+      "kind": "timeline",
+      "entry": "errand",
+      "fields": [
+        "publishAt",
+        "acceptAt",
+        "pickupAt",
+        "deliverAt",
+        "confirmAt",
+        "overdueSeconds"
+      ]
+    },
+    {
+      "key": "trustGraph",
+      "label": "担保与熟人网络",
+      "kind": "graph",
+      "entry": "runner",
+      "fields": [
+        "trustScore",
+        "runnerRatingScore",
+        "guaranteeStrength"
+      ],
+      "layer": "跑腿者-担保人-委托人"
+    },
+    {
+      "key": "runnerProfile",
+      "label": "跑腿者档案",
+      "kind": "profile",
+      "entry": "runner",
+      "fields": [
+        "trustScore",
+        "punctualityScore",
+        "errandCompletionRate",
+        "onTimeRate"
+      ]
+    }
+  ],
+  "privacy": {
+    "piiAttributes": [],
+    "mask": "none",
+    "crossSceneSharing": false
+  },
+  "limits": {
+    "maxNodesPerScene": 200000,
+    "eventRetentionDays": 180,
+    "queryMaxDepth": 3
+  },
+  "extensions": {
+    "bilateralMatching": {
+      "enabled": false,
+      "note": "委托人与跑腿者的双向候选集可由 KNOWS/GUARANTEES 支撑，双段评分函数待接入"
+    },
+    "trustPropagation": {
+      "enabled": false,
+      "note": "算法层 PageRankCalculator.compute 接受任意 edgeType，可跑 GUARANTEES/KNOWS；但 AlgoService 把关系类型硬编码成 TAKES/JOINS/ROOMMATE，场景配置的开关读不到，故关闭"
+    },
+    "spatioTemporalAnomaly": {
+      "enabled": false,
+      "note": "取件与送达时间戳已可算停留时长，绕行系数需轨迹数据接入"
+    },
+    "multiTenant": {
+      "enabled": false,
+      "note": "租户由部署时的目录层级区分，文件内不出现租户字段"
+    },
+    "pluggablePositionSource": {
+      "enabled": false,
+      "note": "站点坐标写在实体属性里，实时位置源在 runtime.json 选择"
+    }
+  }
+}

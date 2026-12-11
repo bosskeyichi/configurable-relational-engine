@@ -1,0 +1,621 @@
+{
+  "scene": {
+    "id": "campus",
+    "name": "校园关系画像",
+    "version": "1.0.0",
+    "status": "active",
+    "summary": "现有校园场景，实体与关系沿用 graph-service 已实现的标签与枚举",
+    "owner": "architect",
+    "locale": "zh-CN"
+  },
+  "compatibility": {
+    "schemaVersion": "1.0.0",
+    "matrix": [
+      "1.0.0"
+    ],
+    "note": "同版本可热切换；跨版本需重启并走离线迁移。借鉴 Cascade 版本兼容矩阵与 Nacho/Skyve 声明式注册。"
+  },
+  "compose": {
+    "include": [
+      "service-dispatch",
+      "service-errand"
+    ],
+    "require": [
+      "TASK_PUBLISHED",
+      "TASK_ACCEPTED",
+      "ERRAND_PUBLISHED",
+      "ERRAND_ACCEPTED"
+    ],
+    "note": "接单与跑腿是校园场景自带的能力，不是另一个场景。独立成包是为了配置可复用（医院可以挂同一套接单包），但用的时候不该让用户先切场景——切换的语义是换业务域（校园→医院），不是换功能。"
+  },
+  "entityTypes": [
+    {
+      "key": "student",
+      "label": "学生",
+      "graphLabel": "Student",
+      "idPrefix": "S",
+      "businessKey": [
+        "studentId"
+      ],
+      "attributes": [
+        "gpa",
+        "consumeAvg7d",
+        "borrowCount30d",
+        "attendRate"
+      ]
+    },
+    {
+      "key": "course",
+      "label": "课程",
+      "graphLabel": "Course",
+      "idPrefix": "C",
+      "businessKey": [
+        "courseId"
+      ],
+      "attributes": [
+        "credit",
+        "difficulty"
+      ]
+    },
+    {
+      "key": "teacher",
+      "label": "教师",
+      "graphLabel": "Teacher",
+      "idPrefix": "T",
+      "businessKey": [
+        "teacherId"
+      ],
+      "attributes": []
+    },
+    {
+      "key": "club",
+      "label": "社团",
+      "graphLabel": "Club",
+      "idPrefix": "B",
+      "businessKey": [
+        "clubId"
+      ],
+      "attributes": [
+        "memberCount"
+      ]
+    },
+    {
+      "key": "dorm",
+      "label": "宿舍",
+      "graphLabel": "Dorm",
+      "idPrefix": "D",
+      "businessKey": [
+        "dormId"
+      ],
+      "attributes": []
+    },
+    {
+      "key": "dept",
+      "label": "院系",
+      "graphLabel": "Dept",
+      "idPrefix": "DP",
+      "businessKey": [
+        "deptId"
+      ],
+      "attributes": []
+    },
+    {
+      "key": "major",
+      "label": "专业",
+      "graphLabel": "Major",
+      "idPrefix": "M",
+      "businessKey": [
+        "majorId"
+      ],
+      "attributes": []
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "TAKES",
+      "label": "选修",
+      "from": "student",
+      "to": "course",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": [
+        "score"
+      ]
+    },
+    {
+      "key": "TEACHES",
+      "label": "讲授",
+      "from": "teacher",
+      "to": "course",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "JOINS",
+      "label": "加入",
+      "from": "student",
+      "to": "club",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "LIVES_IN",
+      "label": "住宿",
+      "from": "student",
+      "to": "dorm",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "one",
+      "attributes": []
+    },
+    {
+      "key": "ROOMMATE",
+      "label": "室友",
+      "from": "student",
+      "to": "student",
+      "directed": false,
+      "temporal": false,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "BELONGS_TO",
+      "label": "属于专业",
+      "from": "student",
+      "to": "major",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "one",
+      "attributes": []
+    },
+    {
+      "key": "IN_DEPT",
+      "label": "隶属院系",
+      "from": [
+        "course",
+        "teacher"
+      ],
+      "to": "dept",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "one",
+      "attributes": []
+    },
+    {
+      "key": "PREREQUISITE",
+      "label": "先修",
+      "from": "course",
+      "to": "course",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "many",
+      "attributes": []
+    }
+  ],
+  "eventTypes": [
+    {
+      "key": "ENROLL",
+      "label": "选课",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.studentId",
+        "$.courseId",
+        "$.term"
+      ],
+      "payload": [
+        {
+          "name": "studentId",
+          "type": "integer"
+        },
+        {
+          "name": "courseId",
+          "type": "integer"
+        },
+        {
+          "name": "term",
+          "type": "string"
+        },
+        {
+          "name": "score",
+          "type": "number",
+          "unit": "分"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "TAKES",
+          "from": "$.studentId",
+          "to": "$.courseId",
+          "validFrom": "$.occurredAt",
+          "properties": {
+            "score": "$.score"
+          }
+        }
+      ]
+    },
+    {
+      "key": "BORROW_BOOK",
+      "label": "借阅",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.borrowId"
+      ],
+      "payload": [
+        {
+          "name": "studentId",
+          "type": "integer"
+        },
+        {
+          "name": "borrowId",
+          "type": "string"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "attribute.delta",
+          "entity": "student",
+          "instance": "$.studentId",
+          "key": "borrowCount30d",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "CANTEEN_CONSUME",
+      "label": "食堂消费",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.txnId"
+      ],
+      "payload": [
+        {
+          "name": "studentId",
+          "type": "integer"
+        },
+        {
+          "name": "txnId",
+          "type": "string"
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "unit": "元"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "attribute.delta",
+          "entity": "student",
+          "instance": "$.studentId",
+          "key": "consumeAvg7d",
+          "value": "$.amount",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "JOIN_CLUB",
+      "label": "加入社团",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.studentId",
+        "$.clubId",
+        "$.occurredAt"
+      ],
+      "payload": [
+        {
+          "name": "studentId",
+          "type": "integer"
+        },
+        {
+          "name": "clubId",
+          "type": "integer"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "JOINS",
+          "from": "$.studentId",
+          "to": "$.clubId",
+          "validFrom": "$.occurredAt"
+        }
+      ]
+    }
+  ],
+  "attributes": [
+    {
+      "key": "score",
+      "label": "课程成绩",
+      "valueType": "number",
+      "unit": "分",
+      "aggregation": "last",
+      "owner": "course",
+      "pii": false
+    },
+    {
+      "key": "gpa",
+      "label": "平均绩点",
+      "valueType": "number",
+      "aggregation": "last",
+      "owner": "student",
+      "pii": false
+    },
+    {
+      "key": "consumeAvg7d",
+      "label": "近7日日均消费",
+      "valueType": "number",
+      "unit": "元",
+      "aggregation": "avg",
+      "owner": "student",
+      "pii": false
+    },
+    {
+      "key": "borrowCount30d",
+      "label": "近30日借阅次数",
+      "valueType": "integer",
+      "aggregation": "count",
+      "owner": "student",
+      "pii": false
+    },
+    {
+      "key": "attendRate",
+      "label": "到课率",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "student",
+      "pii": false
+    },
+    {
+      "key": "credit",
+      "label": "学分",
+      "valueType": "number",
+      "aggregation": "sum",
+      "owner": "course",
+      "pii": false
+    },
+    {
+      "key": "difficulty",
+      "label": "课程难度",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "course",
+      "pii": false
+    },
+    {
+      "key": "memberCount",
+      "label": "社团人数",
+      "valueType": "integer",
+      "aggregation": "count",
+      "owner": "club",
+      "pii": false
+    }
+  ],
+  "metrics": [
+    {
+      "key": "studyScore",
+      "label": "学业分",
+      "kind": "weighted",
+      "inputs": [
+        "gpa",
+        "credit"
+      ],
+      "expression": "gpa * 20 + credit * 0.5",
+      "weight": 0.4
+    },
+    {
+      "key": "lifeScore",
+      "label": "生活分",
+      "kind": "weighted",
+      "inputs": [
+        "consumeAvg7d",
+        "attendRate"
+      ],
+      "expression": "consumeAvg7d * 1.2 + attendRate * 100",
+      "weight": 0.35
+    },
+    {
+      "key": "socialScore",
+      "label": "社交分",
+      "kind": "weighted",
+      "inputs": [
+        "memberCount"
+      ],
+      "expression": "memberCount * 4",
+      "weight": 0.25
+    },
+    {
+      "key": "portraitScore",
+      "label": "综合画像分",
+      "kind": "expression",
+      "inputs": [
+        "studyScore",
+        "lifeScore",
+        "socialScore"
+      ],
+      "expression": "studyScore * 0.4 + lifeScore * 0.35 + socialScore * 0.25"
+    }
+  ],
+  "rules": [
+    {
+      "key": "LOW_CONSUME",
+      "label": "连续低消费",
+      "kind": "threshold",
+      "inputs": [
+        "consumeAvg7d"
+      ],
+      "expression": "consumeAvg7d < 10",
+      "severity": "medium",
+      "cooldownHours": 24
+    },
+    {
+      "key": "BORROW_STALL",
+      "label": "借阅停滞",
+      "kind": "threshold",
+      "inputs": [
+        "borrowCount30d"
+      ],
+      "expression": "borrowCount30d == 0",
+      "severity": "low",
+      "cooldownHours": 168
+    },
+    {
+      "key": "ATTRITION_RISK",
+      "label": "流失风险",
+      "kind": "score",
+      "inputs": [
+        "portraitScore",
+        "attendRate"
+      ],
+      "expression": "portraitScore < 55 || attendRate < 0.6",
+      "severity": "high",
+      "cooldownHours": 72
+    }
+  ],
+  "terminology": {
+    "student": "学生",
+    "teacher": "教师",
+    "counselor": "辅导员",
+    "course": "课程",
+    "dept": "院系",
+    "class": "班级",
+    "club": "社团",
+    "honor": "荣誉",
+    "consume": "消费",
+    "borrow": "借阅",
+    "libGate": "入馆",
+    "warning": "预警",
+    "portrait": "画像",
+    "gpa": "平均绩点",
+    "potentialScore": "潜力分",
+    "BOOKWORM": "书虫型",
+    "EXAM_PREP": "考研党",
+    "COMPETITOR": "竞赛型",
+    "SOCIAL": "社交达人",
+    "SPORTS": "运动型",
+    "group": "组",
+    "communityLabels": "考研党,竞赛党,社交达人,沉默型"
+  },
+  "ui": {
+    "persona": {
+      "label": "学生端",
+      "me": "我的画像",
+      "peer": "同学"
+    },
+    "nav": [
+      "portrait",
+      "graph",
+      "recommend",
+      "assistant",
+      "messages",
+      "errand",
+      "students",
+      "warnings",
+      "lakehouse",
+      "users",
+      "who-can-help"
+    ],
+    "labels": {
+      "portrait": "我的画像",
+      "graph": "知识图谱",
+      "recommend": "智能推荐",
+      "assistant": "AI 助手",
+      "messages": "站内消息",
+      "errand": "跑腿代办",
+      "students": "学生管理",
+      "warnings": "预警中心",
+      "lakehouse": "湖仓数据",
+      "who-can-help": "谁能帮我"
+    }
+  },
+  "views": [
+    {
+      "key": "campusGraph",
+      "label": "关系图谱",
+      "kind": "graph",
+      "entry": "student",
+      "fields": [
+        "gpa",
+        "portraitScore"
+      ],
+      "layer": "学生-课程-社团"
+    },
+    {
+      "key": "studentProfile",
+      "label": "学生画像",
+      "kind": "profile",
+      "entry": "student",
+      "fields": [
+        "portraitScore",
+        "studyScore",
+        "lifeScore",
+        "socialScore"
+      ]
+    },
+    {
+      "key": "campusTimeline",
+      "label": "成长时间线",
+      "kind": "timeline",
+      "entry": "student",
+      "fields": [
+        "TAKES",
+        "JOINS"
+      ]
+    }
+  ],
+  "privacy": {
+    "piiAttributes": [],
+    "mask": "none",
+    "crossSceneSharing": false
+  },
+  "limits": {
+    "maxNodesPerScene": 200000,
+    "eventRetentionDays": 365,
+    "queryMaxDepth": 4
+  },
+  "extensions": {
+    "bilateralMatching": {
+      "enabled": false,
+      "note": "校园场景是单侧推荐，双段评分留给接单场景"
+    },
+    "trustPropagation": {
+      "enabled": false,
+      "note": "现有 PageRank 不带先验向量，信誉传播未启用"
+    },
+    "spatioTemporalAnomaly": {
+      "enabled": false,
+      "note": "校园事件为日级，不做实时轨迹异常检测"
+    },
+    "multiTenant": {
+      "enabled": false,
+      "note": "租户由部署时的目录层级区分，文件内不出现租户字段"
+    },
+    "pluggablePositionSource": {
+      "enabled": false,
+      "note": "校园场景不接入位置源，开关仅为三份配置结构一致"
+    }
+  }
+}

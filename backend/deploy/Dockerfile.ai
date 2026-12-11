@@ -1,0 +1,62 @@
+# ai-service 运行镜像（T4d）
+# 构建上下文是仓库根（compose 里 context: ..），不是 backend/ 目录，
+# 每条 COPY 都要带 backend/ 前缀，否则报 "/ai-service/src: not found"。
+ARG REGISTRY_MIRROR=docker.m.daocloud.io
+
+FROM ${REGISTRY_MIRROR}/library/maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /build
+# 同 Dockerfile.realtime：用只含三个模块的 backend/pom.xml
+COPY backend/settings.xml ./settings.xml
+COPY backend/pom.xml ./pom.xml
+COPY backend/realtime-core/pom.xml realtime-core/
+COPY backend/realtime-service/pom.xml realtime-service/
+COPY backend/ai-service/pom.xml ai-service/
+# AI 共用底座：LLM 客户端 / 提示词 / 统一响应。ai-service 与 ai-report-service 共用，
+# 不 COPY 它的 pom 会让 Maven 找不到 com.campus:campus-ai-common 而编译失败。
+COPY backend/campus-ai-common/pom.xml campus-ai-common/
+# 聚合 pom 声明了 5 个模块，Maven 会逐个校验它们的 pom 是否存在。
+# 缺 ai-report-service/pom.xml 会报 "Child module ... does not exist" 直接失败，
+# 即使本次根本不编译它。COPY pom 不参与编译，只是让校验通过。
+COPY backend/ai-report-service/pom.xml ai-report-service/
+# campus-common 是 com.campus 的公共契约包，realtime-service 与 ai-service 都依赖它。
+# 它挂在自己的 parent（pom-backend.xml）下，不属于本镜像的聚合 pom，
+# 所以必须先用 pom-backend.xml 单独 install 一次，否则 Maven 会去远程仓库找
+# com.campus:campus-common:jar:1.0.0 而报 absent。
+# 只装 campus-common 与 campus-common-web 两个模块，不牵连其余业务模块。
+# pom-backend.xml 声明了 6 个模块。Maven 读这个聚合 pom 时会校验每个 <module>
+# 对应的 pom 是否存在，缺一个就 "Child module ... does not exist" 直接失败。
+# 所以 4 个用不到的业务模块也要 COPY 它们的 pom（不 COPY src，不参与编译）。
+COPY backend/pom-backend.xml ./pom-backend.xml
+COPY backend/campus-common/pom.xml campus-common/pom.xml
+COPY backend/campus-common-web/pom.xml campus-common-web/pom.xml
+COPY backend/api-gateway/pom.xml api-gateway/pom.xml
+COPY backend/auth-service/pom.xml auth-service/pom.xml
+COPY backend/user-service/pom.xml user-service/pom.xml
+COPY backend/data-service/pom.xml data-service/pom.xml
+COPY backend/campus-common/src campus-common/src
+COPY backend/campus-common-web/src campus-common-web/src
+# 必须先把 parent 本身（campus-backend）install 进本地仓库：
+# campus-common 的 <parent> 指向它，只装子模块的话，ai-service 解析
+# campus-common 时会去找 campus-backend:pom:1.0.0 而报 absent。
+# -N = 非递归，只装这个聚合 pom 自己，不下钻到子模块。
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s settings.xml -ntp -q -N -f pom-backend.xml install -DskipTests \
+ && mvn -B -s settings.xml -ntp -q -pl campus-common,campus-common-web -f pom-backend.xml install -DskipTests
+RUN mvn -B -s settings.xml -ntp -q -pl campus-ai-common,realtime-core,ai-service -am dependency:go-offline || true
+COPY backend/realtime-core/src realtime-core/src
+COPY backend/campus-ai-common/src campus-ai-common/src
+COPY backend/ai-service/src ai-service/src
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s settings.xml -ntp -q -DskipTests -pl campus-ai-common,realtime-core,ai-service -am package
+
+FROM ${REGISTRY_MIRROR}/library/eclipse-temurin:17-jre-alpine
+LABEL org.opencontainers.image.title="campus-ai-service" \
+      org.opencontainers.image.description="本地大模型 AI 服务 (T4d)：NL2SQL 四层校验 / 画像报告 / 内容审核 / 周报"
+WORKDIR /app
+RUN addgroup -S campus && adduser -S campus -G campus
+COPY --from=build /build/ai-service/target/ai-service.jar app.jar
+USER campus
+EXPOSE 8086
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=70 -Duser.timezone=Asia/Shanghai"
+# ADR-03：只连本地 Ollama，镜像内不配置任何外部 API 地址
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

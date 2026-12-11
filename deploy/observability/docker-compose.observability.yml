@@ -1,0 +1,57 @@
+# 可观测面板独立 compose（候选 14）
+#
+# 为什么单独一个 compose 而不并进 deploy/docker-compose.backend.yml：
+#   1) 后端 compose 是服务栈的运行契约，观测栈是可选附加物。混在一起后，
+#      「只想看面板」的人被迫拉起 8 个业务服务，「只想跑后端」的人被迫接受一个 Grafana。
+#   2) 观测栈要连的库可能不在本 compose 里（VM 上的 PG、或宿主直跑的 PG），
+#      独立 compose 才能只改连接参数而不动服务栈。
+#
+# 用法：
+#   cd deploy/observability
+#   cp .env.example .env && vim .env          # 填 PG_USER / PG_PASSWORD
+#   docker compose -f docker-compose.observability.yml up -d
+#   open http://<主机>:3000                   # 默认 admin/admin，首次登录会要求改密
+#
+# 不新增中间件：Grafana 直连 PostgreSQL 查询，没有 Prometheus、没有 exporter、没有 agent。
+# 指标全部来自业务表本身（event_log / graph_sync_log / event_dup_count / audit_operation）。
+version: "3.8"
+
+services:
+  grafana:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/grafana/grafana:11.6.0
+    container_name: campus-grafana
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      # 默认口令仅用于首次登录，且不写死在这里——由 .env 提供，缺失则启动失败
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?请在 .env 设置 GRAFANA_ADMIN_PASSWORD}
+      # 关掉匿名访问与注册：这是内部运维面板，不是公开站点
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_DISABLE_SIGNUP: "true"
+      # 面板与数据源都由 provisioning 注入，容器重启后状态从文件恢复，不依赖 grafana.db
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+      # 数据源配置里用 $VAR 语法读这三个值
+      OBS_PG_HOST: ${OBS_PG_HOST:-postgres}
+      OBS_PG_PORT: ${OBS_PG_PORT:-5432}
+      PG_USER: ${PG_USER:?请在 .env 设置 PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD:?请在 .env 设置 PG_PASSWORD}
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./datasource-postgres.yml:/etc/grafana/provisioning/datasources/postgres.yml:ro
+      - ./dashboard-provider.yml:/etc/grafana/provisioning/dashboards/campus.yml:ro
+      - ./grafana-dashboard-graph-audit.json:/var/lib/grafana/dashboards/grafana-dashboard-graph-audit.json:ro
+      - grafana-data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:3000/api/health | grep -q ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  grafana-data:

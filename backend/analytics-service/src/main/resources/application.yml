@@ -1,0 +1,75 @@
+server:
+  port: 8089
+  shutdown: graceful
+
+spring:
+  application:
+    name: analytics-service
+  jackson:
+    default-property-inclusion: non_null
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+  datasource:
+    # 生产：PostgreSQL campus_analytics（§103 任务1）
+    url: ${ANALYTICS_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_analytics}}
+    username: ${ANALYTICS_DB_USER:${PG_USER:postgres}}
+    password: ${ANALYTICS_DB_PASSWORD:${PG_PASSWORD:}}
+    driver-class-name: ${ANALYTICS_DB_DRIVER:org.postgresql.Driver}
+    hikari:
+      maximum-pool-size: 8
+      connection-timeout: 3000
+  sql:
+    init:
+      mode: ${ANALYTICS_DB_INIT:always}
+      schema-locations: classpath:schema-analytics.sql
+      continue-on-error: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+
+campus:
+  # campus-common-web 的自动配置会建 JwtTokenProvider，读这一段。
+  # 缺它启动即抛 "campus.jwt.secret 未配置"。
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: ${JWT_ISSUER:campus-auth}
+  analytics:
+    # 归因用的只读连接：预警事件在 campus_realtime_*，本服务自己的库是 campus_analytics。
+    # 归因要把两期的原始行拉过来按维度分组求差，走 HTTP 反而要上游再加一层聚合接口。
+    # URL 里的 campus 会被按场景替换成 enterprise / hospital（见 AttributionDataSourceConfig）。
+    attribution-datasource:
+      url: ${ATTRIBUTION_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/campus_realtime_campus}
+      username: ${ATTRIBUTION_DB_USER:${PG_USER:postgres}}
+      password: ${ATTRIBUTION_DB_PASSWORD:${PG_PASSWORD:}}
+      driver-class-name: ${ATTRIBUTION_DB_DRIVER:org.postgresql.Driver}
+      # 业务库：消费额/就诊量/入职人数在 campus_data_{scene}
+      biz-url: ${ATTRIBUTION_BIZ_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/campus_data_campus}
+      pool-size: 4
+    # 上游地址：容器内用服务名，本机联调覆盖为 localhost。
+    # 端口以 docs/架构设计.md §3 为准：user=8082。注意本机 8082 端口可能被系统进程占用，
+    # 本地起 user-service 时用 application-h2selfcheck.yml（8082）或自行覆盖端口，
+    # 并同步设置 USER_SERVICE_URL，否则大屏 KPI 会走 fallback（见 sources.user）。
+    user-base-url: ${USER_SERVICE_URL:http://localhost:8082}
+    graph-base-url: ${GRAPH_SERVICE_URL:http://localhost:8084}
+    realtime-base-url: ${REALTIME_SERVICE_URL:http://localhost:8085}
+    upstream-timeout-ms: ${UPSTREAM_TIMEOUT_MS:1200}
+    screen-cache-seconds: ${SCREEN_CACHE_SECONDS:60}
+    # lite 演示档打开：上游未起时给占位数据，保证大屏可展示；
+    # 生产置 false，让上游故障如实暴露而不是被占位数据掩盖
+    fallback-on-error: ${FALLBACK_ON_ERROR:true}
+    max-concurrent-exports-per-user: 2
+    sync-row-limit: 50000
+    export-dir: ${EXPORT_DIR:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.campus.analytics: INFO

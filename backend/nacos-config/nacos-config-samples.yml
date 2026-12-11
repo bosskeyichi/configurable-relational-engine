@@ -1,0 +1,60 @@
+# =====================================================================
+# Nacos 配置导入清单（T4a）
+# 导入方式：Nacos 控制台 → 配置管理 → 导入 → 选择本文件目录下的 yml
+# 命名空间：campus（与 application.yml 中 NACOS_NAMESPACE 一致）
+# =====================================================================
+
+## Data ID: api-gateway.yml （网关路由与鉴权规则，改后无需重启）
+campus:
+  gateway:
+    auth-rules:
+      anonymous-paths:
+        - /api/auth/login
+        - /api/auth/register
+        - /api/auth/refresh
+        - /api/auth/captcha
+      public-paths:
+        - /actuator/health
+        - /actuator/info
+        - /doc.html
+        - /v3/api-docs/**
+        - /swagger-ui/**
+      # 内部调用令牌：从 GRAPH_INTERNAL_TOKEN 注入，与 graph-service 同源同值；不写默认值
+      internal-token: ${GRAPH_INTERNAL_TOKEN:}
+      rules:
+        # order 5 前置：/api/graph/admin/** 比 /api/admin/** 更具体，先命中才不会被粗规则抢走
+        - { path: '/api/graph/admin/**', roles: [], order: 5, internal-only: true }
+        - { path: '/api/admin/**', roles: [ADMIN], order: 10 }
+        - { path: '/api/teacher/**', roles: [TEACHER, ADMIN], order: 20 }
+        - { path: '/api/counselor/**', roles: [COUNSELOR, ADMIN], order: 30 }
+        - { path: '/ws/**', roles: [], order: 40 }
+      authenticated-prefixes:
+        - /api/
+        - /ws/
+    sentinel:
+      enabled: true
+      flows:
+        - { name: login, path: '/api/auth/login', qps: 10 }
+        - { name: ai, path: '/api/ai/**', qps: 5 }
+        - { name: users, path: '/api/users/**', qps: 50 }
+        - { name: data, path: '/api/data/**', qps: 20 }
+        - { name: analytics, path: '/api/analytics/**', qps: 10 }
+      degrades:
+        - { resource: auth-service, slow-ratio-threshold: 0.5, time-window: 10 }
+        - { resource: ai-service, slow-ratio-threshold: 0.5, time-window: 10 }
+        - { resource: data-service, slow-ratio-threshold: 0.5, time-window: 10 }
+  jwt:
+    # 无默认值：密钥缺失时启动即失败，而不是用一个仓库里公开的串静默跑起来。
+    # 必须通过 JWT_SECRET 环境变量或 Nacos 配置 campus.jwt.secret 提供（≥32 字节）。
+    secret: ${JWT_SECRET:}
+    access-token-ttl-seconds: 7200
+    refresh-token-ttl-seconds: 604800
+
+## Data ID: user-service.yml （画像权重，ADR-08 / Q-D2 权威源，@RefreshScope 热刷）
+campus:
+  portrait:
+    weights:
+      version: v1
+      potential: { score: 0.40, borrow: 0.20, courseBreadth: 0.20, club: 0.10, honor: 0.10 }
+      activity: { login: 0.30, consume: 0.25, borrow: 0.25, libGate: 0.20 }
+      thresholds: { veryHigh: 0.8, high: 0.6, medium: 0.4, low: 0.2 }

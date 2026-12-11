@@ -1,0 +1,11 @@
+node_modules
+dist
+docs/
+.tmp-build
+.tmp-esbuild
+*.log
+.git
+.vscode
+.idea
+Dockerfile
+.dockerignore

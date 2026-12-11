@@ -1,0 +1,94 @@
+# ============================================================================
+# T4d 交付片段 · realtime-service + ai-service（lite 档）
+#
+# 用法（项目负责人在 Ubuntu 虚拟机 your-vm-host 上执行）：
+#   1) 把本片段合并进 deploy/docker-compose.yml 的 services: 段，或
+#      docker compose -f deploy/docker-compose.yml -f backend/deploy/compose-realtime-ai.yml up -d
+#   2) 所有密码走 deploy/.env（仅运行时注入，不写入任何文件）
+#
+# 依赖（lite 档）：postgres(pgvector)、redis、ollama 三个基础容器
+#   - 无 Kafka 时 realtime-service 走 kafka-enabled=false（ADR-05 判定逻辑不依赖 Kafka，接口照常）
+#   - 无 Flink 时预警判定由 realtime-core 的等价逻辑承担（演示路径与生产路径同源）
+# ============================================================================
+services:
+
+  realtime-service:
+    build:
+      context: ..                       # 指向 backend/（多模块 Maven 根）
+      dockerfile: deploy/Dockerfile.realtime
+    image: campus/realtime-service:1.0.0
+    container_name: campus-realtime
+    restart: unless-stopped
+    ports:
+      - "8085:8085"
+    environment:
+      TZ: Asia/Shanghai
+      DB_URL: "jdbc:postgresql://postgres:5432/campus_realtime"
+      DB_USER: ${PG_USER:-campus}
+      DB_PASSWORD: ${PG_PASSWORD}             # 由 .env 注入，禁止硬编码
+      DB_DRIVER: org.postgresql.Driver
+      SQL_INIT_MODE: never                    # 生产/联调由 deploy/db/01-schema.sql 建表
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      KAFKA_SERVERS: kafka:9092
+      KAFKA_ENABLED: "false"                  # lite 档关闭；full 档置 true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8085/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks:
+      - campus-net
+
+  ai-service:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.ai
+    image: campus/ai-service:1.0.0
+    container_name: campus-ai
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    environment:
+      TZ: Asia/Shanghai
+      # 主库：campus_ai（审计日志读写）
+      DB_URL: "jdbc:postgresql://postgres:5432/campus_ai"
+      DB_USER: ${PG_USER:-campus}
+      DB_PASSWORD: ${PG_PASSWORD}
+      DB_DRIVER: org.postgresql.Driver
+      # 只读库（ADR-10 L4 第 1 项）：只 SELECT 8 个白名单视图的账号
+      READONLY_DB_URL: "jdbc:postgresql://postgres:5432/campus_readonly"
+      READONLY_DB_USER: ${PG_READONLY_USER:-nl2sql_ro}
+      READONLY_DB_PASSWORD: ${PG_READONLY_PASSWORD}
+      READONLY_DB_DRIVER: org.postgresql.Driver
+      # ADR-03：只连本地 Ollama，禁止外部 API
+      # Ollama 留在宿主机，用 4070 推理；host.docker.internal 由 extra_hosts 解析
+      OLLAMA_URL: "${OLLAMA_URL:-http://host.docker.internal:11434}"   # 备选：http://192.168.146.1:11434
+      # 模型名以 ollama list 实输出为准（D-02）：本机为 qwen2.5:7b / qwen3:4b
+      # 文档 ADR-03 的 *-instruct-q4_K_M 是量化标签规范写法，未 pull 到该 tag 时会 404 → 60001
+      AI_PRIMARY: ${AI_PRIMARY:-qwen2.5:7b}
+      AI_FALLBACK: ${AI_FALLBACK:-qwen3:4b}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Docker 20.10+ 访问宿主机
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8086/actuator/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks:
+      - campus-net
+
+networks:
+  campus-net:
+    name: campus-net
+    external: false

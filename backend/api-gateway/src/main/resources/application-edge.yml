@@ -1,0 +1,114 @@
+# 边缘档（edge）—— 4G 内存机器的完整链路形态
+#
+# 网关在边缘档里的关键变化：路由从 lb://（Nacos 服务发现）改成 http://（静态地址）。
+# 关掉 Nacos 后 lb:// 会一直报"没有可用实例"，每条请求都 503。
+# 静态地址写死端口，与各服务的 edge 档端口一致。
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  config:
+    import: ""
+  autoconfigure:
+    exclude:
+      - com.alibaba.cloud.nacos.NacosConfigAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosConfigEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosDiscoveryEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.registry.NacosServiceRegistryAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryHeartBeatConfiguration
+      - com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.configclient.NacosConfigServerAutoConfiguration
+      - com.alibaba.cloud.nacos.loadbalancer.LoadBalancerNacosAutoConfiguration
+      - com.alibaba.cloud.nacos.NacosServiceAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+        # 关闭 import-check：Spring Cloud Alibaba 2023 起，只要 nacos-config starter 在
+        # classpath 上，启动时就要求 spring.config.import 里有 nacos: 条目，
+        # 否则直接 APPLICATION FAILED TO START。edge 档不接 Nacos，把它关掉。
+        # 实测踩过：只写 import: "" 不够，三个服务全部启动失败。
+        import-check:
+          enabled: false
+    gateway:
+      # 边缘档只暴露核心链路的四条路由。其余路由（realtime/ai/analytics/file/notify）
+      # 指向的服务在边缘档里不起，留着会让网关启动时反复尝试解析，也会让 /actuator/gateway/routes
+      # 显示一堆不可达的条目，排障时误导。
+      routes:
+        - id: auth
+          uri: ${AUTH_SERVICE_URL:http://127.0.0.1:8081}
+          predicates:
+            - Path=/api/auth/**
+        # 路径按各服务真实的 @RequestMapping 写，不按直觉猜。
+        # 实测踩过：第一版写成 /api/user/** 与 /api/portrait/**，
+        # 请求全部落到 user-service 的静态资源处理器，返回
+        # "No static resource api/user/portrait"（500）。
+        # 真实映射：UserController @RequestMapping("/api/users")，
+        #          PortraitAdminController @RequestMapping("/api/admin/portrait")。
+        - id: user
+          uri: ${USER_SERVICE_URL:http://127.0.0.1:8082}
+          predicates:
+            - Path=/api/users/**,/api/admin/portrait/**
+        - id: graph
+          uri: ${GRAPH_SERVICE_URL:http://127.0.0.1:8084}
+          predicates:
+            - Path=/api/graph/**
+        - id: data
+          uri: ${DATA_SERVICE_URL:http://127.0.0.1:8083}
+          predicates:
+            - Path=/api/data/**
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 500ms
+  main:
+    web-application-type: reactive
+
+campus:
+  jwt:
+    secret: ${JWT_SECRET:}
+  gateway:
+    security:
+      # Redis 不可用时的黑名单策略：默认 reject（安全优先，需求模型 X-13），
+      # 边缘档显式改成 allow。
+      #
+      # 【为什么这个取舍成立】边缘档明确接受"没有 Redis"这一形态：
+      #   - 令牌本身仍由 JWT 签名保证有效性，篡改会被签名校验挡掉；
+      #   - 代价只是登出/强制下线在 Redis 缺失窗口内不生效（这是既有的 RISK-REDIS-01，
+      #     不是边缘档新引入的）；
+      #   - 若保持 reject，实测结果是所有带 token 的请求一律 20003，
+      #     核心链路（画像/图查询/推荐）全部不可用——那不是"降级"，是"不能跑"，
+      #     与本档"4G 机器跑完整链路"的目标直接冲突。
+      # 生产档（application.yml）保持 reject 不变，这个覆盖只在 edge 生效。
+      redis-unavailable-policy: allow
+    cors:
+      # 边缘档默认只放本机与常见局域网段。不写成 *：allowCredentials 与通配同时用，
+      # 等于允许任意站点借用户凭证读响应。
+      # 局域网多设备访问时用环境变量显式列出实际来源。
+      allowed-origin-patterns: ${CAMPUS_CORS_ALLOWED_ORIGIN_PATTERNS:http://127.0.0.1:5173,http://localhost:5173}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    redis:
+      enabled: false
+
+logging:
+  level:
+    com.campus.gateway: INFO
+    com.alibaba.nacos: ERROR
+    org.springframework.cloud.gateway: INFO

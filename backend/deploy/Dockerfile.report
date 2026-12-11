@@ -1,0 +1,48 @@
+# ai-report-service 运行镜像
+# 构建上下文是仓库根（compose 里 context: ..），每条 COPY 都要带 backend/ 前缀。
+#
+# 与 Dockerfile.ai 的差别只有目标模块：这里只打 ai-report-service
+# （画像报告 / 周报），NL2SQL 仍在 ai-service，两条链路各自排队互不阻塞。
+ARG REGISTRY_MIRROR=docker.m.daocloud.io
+
+FROM ${REGISTRY_MIRROR}/library/maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /build
+COPY backend/settings.xml ./settings.xml
+COPY backend/pom.xml ./pom.xml
+COPY backend/realtime-core/pom.xml realtime-core/
+COPY backend/realtime-service/pom.xml realtime-service/
+COPY backend/campus-ai-common/pom.xml campus-ai-common/
+COPY backend/ai-service/pom.xml ai-service/
+COPY backend/ai-report-service/pom.xml ai-report-service/
+
+# campus-common 挂在自己的 parent（pom-backend.xml）下，不属于本镜像的聚合 pom，
+# 必须先单独 install，否则 Maven 会去远程仓库找 com.campus:campus-common 而报 absent。
+COPY backend/pom-backend.xml ./pom-backend.xml
+COPY backend/campus-common/pom.xml campus-common/pom.xml
+COPY backend/campus-common-web/pom.xml campus-common-web/pom.xml
+COPY backend/api-gateway/pom.xml api-gateway/pom.xml
+COPY backend/auth-service/pom.xml auth-service/pom.xml
+COPY backend/user-service/pom.xml user-service/pom.xml
+COPY backend/data-service/pom.xml data-service/pom.xml
+COPY backend/campus-common/src campus-common/src
+COPY backend/campus-common-web/src campus-common-web/src
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s settings.xml -ntp -q -N -f pom-backend.xml install -DskipTests \
+ && mvn -B -s settings.xml -ntp -q -pl campus-common,campus-common-web -f pom-backend.xml install -DskipTests
+
+RUN mvn -B -s settings.xml -ntp -q -pl campus-ai-common,ai-report-service -am dependency:go-offline || true
+COPY backend/campus-ai-common/src campus-ai-common/src
+COPY backend/ai-report-service/src ai-report-service/src
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s settings.xml -ntp -q -DskipTests -pl campus-ai-common,ai-report-service -am package
+
+FROM ${REGISTRY_MIRROR}/library/eclipse-temurin:17-jre-alpine
+LABEL org.opencontainers.image.title="campus-ai-report-service" \
+      org.opencontainers.image.description="AI 报告服务：画像报告 / 周报（与 NL2SQL 分队列，长文本生成不阻塞问答）"
+WORKDIR /app
+RUN addgroup -S campus && adduser -S campus -G campus
+COPY --from=build /build/ai-report-service/target/ai-report-service.jar app.jar
+USER campus
+EXPOSE 8090
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=70 -Duser.timezone=Asia/Shanghai"
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

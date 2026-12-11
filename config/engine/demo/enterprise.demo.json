@@ -1,0 +1,680 @@
+{
+  "sceneId": "enterprise",
+  "dataAsOf": "2026-12-01T23:59:59+08:00",
+  "seed": 20260101,
+  "note": "企业演示数据，只用于配置加载校验与页面演示；员工属性与场景属性字典一致，name 为展示用别名",
+  "entities": [
+    {
+      "type": "employee",
+      "id": "1001",
+      "name": "陈立",
+      "attributes": {
+        "tenureMonths": 42,
+        "projectCount": 3,
+        "collabCount": 12,
+        "performanceScore": 88.5,
+        "overtimeHours": 18
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1002",
+      "name": "周敏",
+      "attributes": {
+        "tenureMonths": 8,
+        "projectCount": 2,
+        "collabCount": 5,
+        "performanceScore": 62,
+        "overtimeHours": 46
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1003",
+      "name": "李航",
+      "attributes": {
+        "tenureMonths": 60,
+        "projectCount": 4,
+        "collabCount": 21,
+        "performanceScore": 92,
+        "overtimeHours": 12
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1004",
+      "name": "吴倩",
+      "attributes": {
+        "tenureMonths": 3,
+        "projectCount": 1,
+        "collabCount": 2,
+        "performanceScore": 55.5,
+        "overtimeHours": 38
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1005",
+      "name": "郑楠",
+      "attributes": {
+        "tenureMonths": 26,
+        "projectCount": 2,
+        "collabCount": 8,
+        "performanceScore": 76,
+        "overtimeHours": 24
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1006",
+      "name": "孙倩",
+      "attributes": {
+        "tenureMonths": 15,
+        "projectCount": 3,
+        "collabCount": 14,
+        "performanceScore": 81,
+        "overtimeHours": 20
+      }
+    },
+    {
+      "type": "department",
+      "id": "20",
+      "name": "研发一部",
+      "attributes": {
+        "headcount": 46,
+        "avgTenure": 31.5,
+        "budgetUtilization": 0.78
+      }
+    },
+    {
+      "type": "department",
+      "id": "21",
+      "name": "数据平台部",
+      "attributes": {
+        "headcount": 28,
+        "avgTenure": 24.2,
+        "budgetUtilization": 0.64
+      }
+    },
+    {
+      "type": "department",
+      "id": "22",
+      "name": "客户成功部",
+      "attributes": {
+        "headcount": 19,
+        "avgTenure": 18.4,
+        "budgetUtilization": 0.52
+      }
+    },
+    {
+      "type": "project",
+      "id": "300",
+      "name": "关系引擎二期",
+      "attributes": {
+        "memberCount": 9,
+        "durationDays": 120,
+        "completionRate": 0.72,
+        "overBudget": false
+      }
+    },
+    {
+      "type": "project",
+      "id": "301",
+      "name": "客户数据治理",
+      "attributes": {
+        "memberCount": 6,
+        "durationDays": 90,
+        "completionRate": 0.55,
+        "overBudget": true
+      }
+    },
+    {
+      "type": "project",
+      "id": "302",
+      "name": "交付自动化",
+      "attributes": {
+        "memberCount": 5,
+        "durationDays": 60,
+        "completionRate": 0.88,
+        "overBudget": false
+      }
+    },
+    {
+      "type": "role",
+      "id": "40",
+      "name": "后端工程师",
+      "attributes": {
+        "level": 5,
+        "roleHeadcount": 22
+      }
+    },
+    {
+      "type": "role",
+      "id": "41",
+      "name": "技术负责人",
+      "attributes": {
+        "level": 7,
+        "roleHeadcount": 6
+      }
+    },
+    {
+      "type": "office",
+      "id": "50",
+      "name": "总部 8 层",
+      "attributes": {
+        "capacity": 80,
+        "seatUsage": 71
+      }
+    },
+    {
+      "type": "office",
+      "id": "51",
+      "name": "分部 3 层",
+      "attributes": {
+        "capacity": 40,
+        "seatUsage": 26
+      }
+    }
+  ],
+  "relations": [
+    {
+      "type": "REPORTS_TO",
+      "from": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "validFrom": "2026-03-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "REPORTS_TO",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "validFrom": "2026-01-15T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "REPORTS_TO",
+      "from": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "validFrom": "2026-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "REPORTS_TO",
+      "from": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "validFrom": "2026-05-20T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "REPORTS_TO",
+      "from": {
+        "type": "employee",
+        "id": "1006"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "validFrom": "2026-06-10T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "department",
+        "id": "20"
+      },
+      "validFrom": "2025-10-08T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "to": {
+        "type": "department",
+        "id": "20"
+      },
+      "validFrom": "2026-03-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "department",
+        "id": "21"
+      },
+      "validFrom": "2025-04-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "to": {
+        "type": "department",
+        "id": "21"
+      },
+      "validFrom": "2026-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "to": {
+        "type": "department",
+        "id": "22"
+      },
+      "validFrom": "2026-05-20T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1006"
+      },
+      "to": {
+        "type": "department",
+        "id": "22"
+      },
+      "validFrom": "2026-06-10T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "project",
+        "id": "300"
+      },
+      "validFrom": "2026-02-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "to": {
+        "type": "project",
+        "id": "300"
+      },
+      "validFrom": "2026-03-05T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "project",
+        "id": "301"
+      },
+      "validFrom": "2026-01-20T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "to": {
+        "type": "project",
+        "id": "301"
+      },
+      "validFrom": "2026-09-08T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "to": {
+        "type": "project",
+        "id": "302"
+      },
+      "validFrom": "2026-05-25T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1006"
+      },
+      "to": {
+        "type": "project",
+        "id": "302"
+      },
+      "validFrom": "2026-06-15T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "validFrom": "2026-03-12T09:00:00+08:00",
+      "properties": {
+        "weight": 0.8
+      }
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "validFrom": "2026-02-18T09:00:00+08:00",
+      "properties": {
+        "weight": 0.6
+      }
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "validFrom": "2026-09-14T09:00:00+08:00",
+      "properties": {
+        "weight": 0.5
+      }
+    },
+    {
+      "type": "HOLDS_ROLE",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "role",
+        "id": "41"
+      },
+      "validFrom": "2025-10-08T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "HOLDS_ROLE",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "role",
+        "id": "41"
+      },
+      "validFrom": "2025-04-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "HOLDS_ROLE",
+      "from": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "to": {
+        "type": "role",
+        "id": "40"
+      },
+      "validFrom": "2026-03-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "HOLDS_ROLE",
+      "from": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "to": {
+        "type": "role",
+        "id": "40"
+      },
+      "validFrom": "2026-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "HOLDS_ROLE",
+      "from": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "to": {
+        "type": "role",
+        "id": "40"
+      },
+      "validFrom": "2026-05-20T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "HOLDS_ROLE",
+      "from": {
+        "type": "employee",
+        "id": "1006"
+      },
+      "to": {
+        "type": "role",
+        "id": "40"
+      },
+      "validFrom": "2026-06-10T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "SEATED_AT",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "office",
+        "id": "50"
+      },
+      "properties": {}
+    },
+    {
+      "type": "SEATED_AT",
+      "from": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "to": {
+        "type": "office",
+        "id": "50"
+      },
+      "properties": {}
+    },
+    {
+      "type": "SEATED_AT",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "office",
+        "id": "50"
+      },
+      "properties": {}
+    },
+    {
+      "type": "SEATED_AT",
+      "from": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "to": {
+        "type": "office",
+        "id": "51"
+      },
+      "properties": {}
+    },
+    {
+      "type": "SEATED_AT",
+      "from": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "to": {
+        "type": "office",
+        "id": "51"
+      },
+      "properties": {}
+    },
+    {
+      "type": "SEATED_AT",
+      "from": {
+        "type": "employee",
+        "id": "1006"
+      },
+      "to": {
+        "type": "office",
+        "id": "51"
+      },
+      "properties": {}
+    },
+    {
+      "type": "UNDER_DEPT",
+      "from": {
+        "type": "department",
+        "id": "21"
+      },
+      "to": {
+        "type": "department",
+        "id": "20"
+      },
+      "validFrom": "2025-04-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "UNDER_DEPT",
+      "from": {
+        "type": "department",
+        "id": "22"
+      },
+      "to": {
+        "type": "department",
+        "id": "20"
+      },
+      "validFrom": "2025-04-01T09:00:00+08:00",
+      "properties": {}
+    }
+  ],
+  "events": [
+    {
+      "type": "EMPLOYEE_ONBOARD",
+      "payload": {
+        "employeeId": "1001",
+        "name": "陈立",
+        "deptCode": "20",
+        "roleCode": "41",
+        "occurredAt": "2025-10-08T09:00:00+08:00"
+      }
+    },
+    {
+      "type": "EMPLOYEE_ONBOARD",
+      "payload": {
+        "employeeId": "1004",
+        "name": "吴倩",
+        "deptCode": "21",
+        "roleCode": "40",
+        "occurredAt": "2026-09-01T09:00:00+08:00"
+      }
+    },
+    {
+      "type": "EMPLOYEE_LEAVE",
+      "payload": {
+        "employeeId": "1004",
+        "reason": "voluntary",
+        "occurredAt": "2026-11-20T18:00:00+08:00"
+      }
+    },
+    {
+      "type": "PROJECT_JOINED",
+      "payload": {
+        "employeeId": "1002",
+        "projectCode": "300",
+        "occurredAt": "2026-03-05T09:00:00+08:00"
+      }
+    },
+    {
+      "type": "COLLAB_RECORDED",
+      "payload": {
+        "fromId": "1001",
+        "toId": "1002",
+        "weight": 0.8,
+        "occurredAt": "2026-03-12T09:00:00+08:00"
+      }
+    },
+    {
+      "type": "TRANSFER_APPROVED",
+      "payload": {
+        "employeeId": "1005",
+        "fromDept": "20",
+        "deptCode": "22",
+        "toDept": "22",
+        "occurredAt": "2026-05-20T09:00:00+08:00"
+      }
+    }
+  ]
+}

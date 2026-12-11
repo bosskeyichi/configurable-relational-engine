@@ -1,0 +1,91 @@
+/* 动效样式表：只承载「无 JS 依赖的一次性入场类」与降级开关。
+ *
+ * 定位说明：页面可达的效果主力在 src/motion/*.js（GSAP / WAAPI / motion-v），
+ * 这里的 @keyframes 只服务那些不需要 JS 参与的一次性入场类——
+ * 它们跑在合成器上，主线程再忙也不掉帧。
+ *
+ * 已移除的持续态：骨架屏扫光与呼吸点曾在这里实现（均为 1.4s/1.6s 的 infinite 动画），
+ * 全站 0 引用且违反 §4.6/§6.1——骨架屏不做 shimmer，页面空闲时也不该有常驻动画在耗电。
+ * 骨架屏改由各页面的 scoped .table-skeleton 静态呈现，本文件不再提供任何 infinite 规则。
+ * 类名也不再保留：留着登记就还有被重新引用的可能，死代码应当连名字一起删。
+ *
+ * 硬约束（与 docs/前端设计重构规范.md §5.7 一致）：
+ *   - 只给 transform / opacity 造动画，不碰 width/height/top/left
+ *   - 不写 transition: all
+ *   - 时长只能取 --dur-1..4，缓动只能取 --ease-out / --ease-in-out / --ease
+ *   - 不写 infinite：常驻动画只能由 JS 层按策略开关，样式表不做常驻动画
+ */
+
+:root {
+  /* 缺省由 index.css 提供，这里补齐 v2 新增的两档，保证单独引入本文件也不缺变量 */
+  --dur-4: 480ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* ===== 入场：进入类由 css.js 的 toggleClassOnce 挂载，一次性 ===== */
+
+@keyframes motion-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes motion-enter-up {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes motion-exit-up {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-4px); }
+}
+
+.motion-fade {
+  animation: motion-fade-in var(--dur-2) var(--ease-out) both;
+}
+
+.motion-enter-up {
+  animation: motion-enter-up var(--dur-2) var(--ease-out) both;
+}
+
+.motion-exit-up {
+  animation: motion-exit-up 150ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+/* ===== 降级：三档由 css.js 的 syncMotionClasses 写在根节点 =====
+ *
+ * minimal 档不是「变慢」，而是「不做」：位移去掉、保留透明度变化。
+ * 这里把 delay 一律清零——留着逐步延迟会让内容按顺序闪现，比直接出现更难受。
+ */
+
+.motion-minimal .motion-fade,
+.motion-minimal .motion-enter-up,
+.motion-minimal .motion-exit-up {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+/* low 档：保留「有一次淡入」的语义，但去掉位移。
+ * 弱设备的掉帧主因是每帧重新合成的位移，而不是透明度变化（§5.6）。
+ * 用 animation-name 换掉关键帧，时长仍走 --dur-2，不另立数值。 */
+.motion-low .motion-enter-up {
+  animation-name: motion-fade-in;
+}
+
+.motion-low .motion-exit-up {
+  animation-name: motion-fade-in;
+  animation-direction: reverse;
+}
+
+/* 系统级偏好优先于类名：即便同步类名还没跑到，CSS 也先兜住 */
+@media (prefers-reduced-motion: reduce) {
+  .motion-fade,
+  .motion-enter-up,
+  .motion-exit-up {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -1,0 +1,813 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "图服务写入侧审计：失败率、失败原因、跳过原因、重复投递、同步延迟、卡死 PENDING。数据源为 campus_graph 库的 event_log / graph_sync_log / event_dup_count / audit_operation 四张表，直查 PostgreSQL，不引入额外中间件。所有时间列按 Asia/Shanghai 解释后再与 $__timeFrom/$__timeTo 比较。",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "title": "写入失败率",
+      "description": "percent",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": "窗口内 graph_sync_log 失败行数 / 总行数。分母不含重复投递：幂等正常工作时重复投递是预期行为（上游 at-least-once），把它算进分母会把失败率压到无意义的数字。无数据时显示「无数据」而不是 0%——0% 会让人以为一切正常。",
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "unit": [
+            {
+              "color": "green",
+              "value": null
+            },
+            {
+              "color": "yellow",
+              "value": 1
+            },
+            {
+              "color": "orange",
+              "value": 5
+            },
+            {
+              "color": "red",
+              "value": 20
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute"
+          },
+          "mappings": [],
+          "noValue": "无数据"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN COUNT(*) = 0 THEN NULL\n            ELSE ROUND(100.0 * COUNT(*) FILTER (WHERE success = 0) / COUNT(*), 2)\n       END AS \"写入失败率\"\nFROM graph_sync_log\nWHERE tenant_id = '$tenant'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()",
+          "sql": "SELECT CASE WHEN COUNT(*) = 0 THEN NULL\n            ELSE ROUND(100.0 * COUNT(*) FILTER (WHERE success = 0) / COUNT(*), 2)\n       END AS \"写入失败率\"\nFROM graph_sync_log\nWHERE tenant_id = '$tenant'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "失败次数按错误码（每分钟）",
+      "description": "graph_sync_log 没有错误码列，error 里只有消息文本。这里用错误码字典按消息前缀映射；映射不到的归到「未映射」，并在「失败原因明细」面板里保留原文，不静默丢弃。",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 18,
+        "x": 6,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH code_dict(err_prefix, err_name) AS (\n  VALUES ('参数不合法','PARAM_INVALID'),('目标不存在','TARGET_NOT_FOUND'),\n         ('跨租户写入被拒绝','CROSS_TENANT_WRITE'),('租户标识非法','TENANT_INVALID'),\n         ('租户配额超限','TENANT_QUOTA_EXCEEDED'),('图数据未就绪','GRAPH_NOT_READY'),\n         ('图数据库不可用','NEO4J_UNAVAILABLE'),('服务内部错误','INTERNAL_ERROR')\n)\nSELECT date_trunc('minute', (g.created_at AT TIME ZONE 'Asia/Shanghai')) AS \"time\",\n       COALESCE(d.err_name, '未映射') AS \"metric\",\n       COUNT(*) AS \"value\"\nFROM graph_sync_log g\nLEFT JOIN code_dict d ON g.error LIKE d.err_prefix || '%'\nWHERE g.tenant_id = '$tenant'\n  AND g.success = 0\n  AND ('$scene' = '' OR g.scene_id = ANY(string_to_array('$scene', ',')))\n  AND (g.created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (g.created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1, 2\nORDER BY 1, 2",
+          "sql": "WITH code_dict(err_prefix, err_name) AS (\n  VALUES ('参数不合法','PARAM_INVALID'),('目标不存在','TARGET_NOT_FOUND'),\n         ('跨租户写入被拒绝','CROSS_TENANT_WRITE'),('租户标识非法','TENANT_INVALID'),\n         ('租户配额超限','TENANT_QUOTA_EXCEEDED'),('图数据未就绪','GRAPH_NOT_READY'),\n         ('图数据库不可用','NEO4J_UNAVAILABLE'),('服务内部错误','INTERNAL_ERROR')\n)\nSELECT date_trunc('minute', (g.created_at AT TIME ZONE 'Asia/Shanghai')) AS \"time\",\n       COALESCE(d.err_name, '未映射') AS \"metric\",\n       COUNT(*) AS \"value\"\nFROM graph_sync_log g\nLEFT JOIN code_dict d ON g.error LIKE d.err_prefix || '%'\nWHERE g.tenant_id = '$tenant'\n  AND g.success = 0\n  AND ('$scene' = '' OR g.scene_id = ANY(string_to_array('$scene', ',')))\n  AND (g.created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (g.created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1, 2\nORDER BY 1, 2"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "失败原因明细（错误码 / 原始消息 / 次数）",
+      "description": "错误码是从消息前缀推出来的推断值，原始消息列保留原文以便核对映射是否走偏。两列必须一起看。",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "countRows": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH code_dict(err_prefix, err_name) AS (\n  VALUES ('参数不合法','PARAM_INVALID'),('目标不存在','TARGET_NOT_FOUND'),\n         ('跨租户写入被拒绝','CROSS_TENANT_WRITE'),('租户标识非法','TENANT_INVALID'),\n         ('租户配额超限','TENANT_QUOTA_EXCEEDED'),('图数据未就绪','GRAPH_NOT_READY'),\n         ('图数据库不可用','NEO4J_UNAVAILABLE'),('服务内部错误','INTERNAL_ERROR')\n)\nSELECT COALESCE(d.err_name, '未映射') AS \"错误码\",\n       g.error AS \"原始消息\",\n       COUNT(*) AS \"次数\"\nFROM graph_sync_log g\nLEFT JOIN code_dict d ON g.error LIKE d.err_prefix || '%'\nWHERE g.tenant_id = '$tenant'\n  AND g.success = 0\n  AND ('$scene' = '' OR g.scene_id = ANY(string_to_array('$scene', ',')))\n  AND (g.created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (g.created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1, 2\nORDER BY 3 DESC\nLIMIT 50",
+          "sql": "WITH code_dict(err_prefix, err_name) AS (\n  VALUES ('参数不合法','PARAM_INVALID'),('目标不存在','TARGET_NOT_FOUND'),\n         ('跨租户写入被拒绝','CROSS_TENANT_WRITE'),('租户标识非法','TENANT_INVALID'),\n         ('租户配额超限','TENANT_QUOTA_EXCEEDED'),('图数据未就绪','GRAPH_NOT_READY'),\n         ('图数据库不可用','NEO4J_UNAVAILABLE'),('服务内部错误','INTERNAL_ERROR')\n)\nSELECT COALESCE(d.err_name, '未映射') AS \"错误码\",\n       g.error AS \"原始消息\",\n       COUNT(*) AS \"次数\"\nFROM graph_sync_log g\nLEFT JOIN code_dict d ON g.error LIKE d.err_prefix || '%'\nWHERE g.tenant_id = '$tenant'\n  AND g.success = 0\n  AND ('$scene' = '' OR g.scene_id = ANY(string_to_array('$scene', ',')))\n  AND (g.created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (g.created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1, 2\nORDER BY 3 DESC\nLIMIT 50"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "跳过原因分布",
+      "description": "两类跳过来源分开列：幂等重复投递（event_dup_count 分钟桶，真实持久化）与回放跳过（audit_operation 的 detail 里只有总数）。回放工具不落库单条跳过原因，所以这里只给总数，不编造细分。",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "countRows": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT '幂等重复投递跳过' AS \"跳过类型\", COALESCE(SUM(cnt), 0)::bigint AS \"次数\"\nFROM event_dup_count\nWHERE tenant_id = '$tenant'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nUNION ALL\nSELECT '回放跳过（仅总数，无原因细分）',\n       COALESCE(SUM((regexp_match(detail, 'skipped=([0-9]+)'))[1]::int), 0)::bigint\nFROM audit_operation\nWHERE tenant_id = '$tenant'\n  AND op = 'REPLAY'\n  AND detail IS NOT NULL\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nORDER BY 2 DESC",
+          "sql": "SELECT '幂等重复投递跳过' AS \"跳过类型\", COALESCE(SUM(cnt), 0)::bigint AS \"次数\"\nFROM event_dup_count\nWHERE tenant_id = '$tenant'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nUNION ALL\nSELECT '回放跳过（仅总数，无原因细分）',\n       COALESCE(SUM((regexp_match(detail, 'skipped=([0-9]+)'))[1]::int), 0)::bigint\nFROM audit_operation\nWHERE tenant_id = '$tenant'\n  AND op = 'REPLAY'\n  AND detail IS NOT NULL\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nORDER BY 2 DESC"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "重复投递趋势（按场景/事件类型）",
+      "description": "event_dup_count 的分钟桶，由 EventDupCountDao 每 60 秒刷盘。进程重启会丢最后一个桶——这是审计派生数据，不参与正确性判定。",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 17
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('minute', (minute_bucket AT TIME ZONE 'Asia/Shanghai')) AS \"time\",\n       scene_id || '/' || event_type AS \"metric\",\n       SUM(cnt) AS \"value\"\nFROM event_dup_count\nWHERE tenant_id = '$tenant'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1, 2\nORDER BY 1, 2",
+          "sql": "SELECT date_trunc('minute', (minute_bucket AT TIME ZONE 'Asia/Shanghai')) AS \"time\",\n       scene_id || '/' || event_type AS \"metric\",\n       SUM(cnt) AS \"value\"\nFROM event_dup_count\nWHERE tenant_id = '$tenant'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1, 2\nORDER BY 1, 2"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "重复投递汇总",
+      "description": "桶均值能区分两种形态：尖峰（少数桶很大）是上游重发，稳定小值是持续的背景重复。",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 17
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "countRows": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT scene_id AS \"场景\",\n       event_type AS \"事件类型\",\n       SUM(cnt) AS \"重复次数\",\n       COUNT(*) AS \"分钟桶数\",\n       ROUND(AVG(cnt)::numeric, 2) AS \"桶均值\"\nFROM event_dup_count\nWHERE tenant_id = '$tenant'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1, 2\nORDER BY 3 DESC\nLIMIT 50",
+          "sql": "SELECT scene_id AS \"场景\",\n       event_type AS \"事件类型\",\n       SUM(cnt) AS \"重复次数\",\n       COUNT(*) AS \"分钟桶数\",\n       ROUND(AVG(cnt)::numeric, 2) AS \"桶均值\"\nFROM event_dup_count\nWHERE tenant_id = '$tenant'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (minute_bucket AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1, 2\nORDER BY 3 DESC\nLIMIT 50"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "幂等键重复行数",
+      "description": "event_log 上有 uk_tenant_event_key 唯一索引，这个数理论恒为 0。做成计数面板而不是「列出重复行」的空表：空表在 Grafana 里和查询写错长得一模一样，0 却是可判定的健康值。",
+      "type": "stat",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 26
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "无数据"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(*) AS \"幂等键重复行数\"\nFROM (\n  SELECT event_key\n  FROM event_log\n  WHERE tenant_id = '$tenant'\n    AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n    AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\n  GROUP BY event_key\n  HAVING COUNT(*) > 1\n) d",
+          "sql": "SELECT COUNT(*) AS \"幂等键重复行数\"\nFROM (\n  SELECT event_key\n  FROM event_log\n  WHERE tenant_id = '$tenant'\n    AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n    AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\n  GROUP BY event_key\n  HAVING COUNT(*) > 1\n) d"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "同步延迟（occurred_at → created_at）",
+      "description": "延迟 = 落库时间 - 上游事件发生时间，按分钟分桶给均值与 P50/P95。只统计 occurred_at 非空的行：上游没带时间的事件无法计算延迟，算成 0 会稀释真实延迟。",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 18,
+        "x": 6,
+        "y": 26
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('minute', (created_at AT TIME ZONE 'Asia/Shanghai')) AS \"time\",\n       ROUND(AVG(EXTRACT(EPOCH FROM (created_at - occurred_at)))::numeric, 3) AS \"平均秒\",\n       ROUND((PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (created_at - occurred_at))))::numeric, 3) AS \"P50秒\",\n       ROUND((PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (created_at - occurred_at))))::numeric, 3) AS \"P95秒\"\nFROM event_log\nWHERE tenant_id = '$tenant'\n  AND occurred_at IS NOT NULL\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1\nORDER BY 1",
+          "sql": "SELECT date_trunc('minute', (created_at AT TIME ZONE 'Asia/Shanghai')) AS \"time\",\n       ROUND(AVG(EXTRACT(EPOCH FROM (created_at - occurred_at)))::numeric, 3) AS \"平均秒\",\n       ROUND((PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (created_at - occurred_at))))::numeric, 3) AS \"P50秒\",\n       ROUND((PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (created_at - occurred_at))))::numeric, 3) AS \"P95秒\"\nFROM event_log\nWHERE tenant_id = '$tenant'\n  AND occurred_at IS NOT NULL\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "卡死 PENDING（超 5 分钟阈值）",
+      "description": "阈值 5 分钟取自 EventLogDao.PENDING_TIMEOUT_MINUTES，与本服务重占位判定同一个数，不另写一个。",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 10,
+        "x": 0,
+        "y": 34
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "countRows": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT created_at AS \"time\",\n       event_key AS \"事件键\",\n       scene_id AS \"场景\",\n       event_type AS \"事件类型\",\n       ROUND(EXTRACT(EPOCH FROM (now() - created_at))::numeric, 0) AS \"已卡住秒\"\nFROM event_log\nWHERE tenant_id = '$tenant'\n  AND status = 'PENDING'\n  AND created_at < now() - interval '5 minutes'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nORDER BY created_at\nLIMIT 100",
+          "sql": "SELECT created_at AS \"time\",\n       event_key AS \"事件键\",\n       scene_id AS \"场景\",\n       event_type AS \"事件类型\",\n       ROUND(EXTRACT(EPOCH FROM (now() - created_at))::numeric, 0) AS \"已卡住秒\"\nFROM event_log\nWHERE tenant_id = '$tenant'\n  AND status = 'PENDING'\n  AND created_at < now() - interval '5 minutes'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nORDER BY created_at\nLIMIT 100"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "事件吞吐（按状态）",
+      "description": "event_log 每分钟按状态计数。APPLIED 正常增长、FAILED 抬头、PENDING 堆积，三种形态对应不同问题。",
+      "type": "timeseries",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 14,
+        "x": 10,
+        "y": 34
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 12,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('minute', (created_at AT TIME ZONE 'Asia/Shanghai')) AS \"time\",\n       status AS \"metric\",\n       COUNT(*) AS \"value\"\nFROM event_log\nWHERE tenant_id = '$tenant'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1, 2\nORDER BY 1, 2",
+          "sql": "SELECT date_trunc('minute', (created_at AT TIME ZONE 'Asia/Shanghai')) AS \"time\",\n       status AS \"metric\",\n       COUNT(*) AS \"value\"\nFROM event_log\nWHERE tenant_id = '$tenant'\n  AND ('$scene' = '' OR scene_id = ANY(string_to_array('$scene', ',')))\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nGROUP BY 1, 2\nORDER BY 1, 2"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "失败明细（最近 100 条）",
+      "description": "排障入口：定位到具体节点与来源。scene_id 为空的记录来自批量导入（按数据集灌图，没有场景上下文），不是数据缺失。",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 42
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "countRows": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT g.created_at AS \"time\",\n       g.op AS \"操作\",\n       g.node_type AS \"节点类型\",\n       g.node_id AS \"节点ID\",\n       g.source AS \"来源\",\n       g.scene_id AS \"场景\",\n       g.error AS \"错误\"\nFROM graph_sync_log g\nWHERE g.tenant_id = '$tenant'\n  AND g.success = 0\n  AND ('$scene' = '' OR g.scene_id = ANY(string_to_array('$scene', ',')))\n  AND (g.created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (g.created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nORDER BY g.created_at DESC\nLIMIT 100",
+          "sql": "SELECT g.created_at AS \"time\",\n       g.op AS \"操作\",\n       g.node_type AS \"节点类型\",\n       g.node_id AS \"节点ID\",\n       g.source AS \"来源\",\n       g.scene_id AS \"场景\",\n       g.error AS \"错误\"\nFROM graph_sync_log g\nWHERE g.tenant_id = '$tenant'\n  AND g.success = 0\n  AND ('$scene' = '' OR g.scene_id = ANY(string_to_array('$scene', ',')))\n  AND (g.created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (g.created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nORDER BY g.created_at DESC\nLIMIT 100"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "回放与重置审计",
+      "description": "audit_operation 的 REPLAY / RESET_FAILED 记录。dry-run 也记：预演本身是一次对数据的探查，事后要能回答谁在什么时候看过哪个窗口。",
+      "type": "table",
+      "datasource": {
+        "type": "postgres",
+        "uid": "campus-pg"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 42
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": true
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "countRows": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "campus-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT created_at AS \"time\",\n       op AS \"操作\",\n       mode AS \"模式\",\n       scanned AS \"扫描数\",\n       affected AS \"生效数\",\n       operator AS \"操作人\",\n       detail AS \"明细\"\nFROM audit_operation\nWHERE tenant_id = '$tenant'\n  AND op IN ('REPLAY', 'RESET_FAILED')\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nORDER BY created_at DESC\nLIMIT 100",
+          "sql": "SELECT created_at AS \"time\",\n       op AS \"操作\",\n       mode AS \"模式\",\n       scanned AS \"扫描数\",\n       affected AS \"生效数\",\n       operator AS \"操作人\",\n       detail AS \"明细\"\nFROM audit_operation\nWHERE tenant_id = '$tenant'\n  AND op IN ('REPLAY', 'RESET_FAILED')\n  AND (created_at AT TIME ZONE 'Asia/Shanghai') >= $__timeFrom() AND (created_at AT TIME ZONE 'Asia/Shanghai') < $__timeTo()\nORDER BY created_at DESC\nLIMIT 100"
+        }
+      ]
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": [
+    "campus",
+    "graph",
+    "audit",
+    "observability"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "datasource": {
+          "type": "postgres",
+          "uid": "campus-pg"
+        },
+        "definition": "SELECT DISTINCT tenant_id AS __text, tenant_id AS __value FROM (SELECT tenant_id FROM event_log UNION SELECT tenant_id FROM graph_sync_log UNION SELECT tenant_id FROM event_dup_count) t ORDER BY 1",
+        "hide": 0,
+        "includeAll": false,
+        "label": "租户",
+        "multi": false,
+        "name": "tenant",
+        "options": [],
+        "query": "SELECT DISTINCT tenant_id AS __text, tenant_id AS __value FROM (SELECT tenant_id FROM event_log UNION SELECT tenant_id FROM graph_sync_log UNION SELECT tenant_id FROM event_dup_count) t ORDER BY 1",
+        "refresh": 2,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "datasource": {
+          "type": "postgres",
+          "uid": "campus-pg"
+        },
+        "definition": "SELECT DISTINCT scene_id AS __text, scene_id AS __value FROM graph_sync_log WHERE tenant_id = '$tenant' AND scene_id IS NOT NULL ORDER BY 1",
+        "hide": 0,
+        "includeAll": true,
+        "allValue": "",
+        "label": "场景",
+        "multi": true,
+        "name": "scene",
+        "options": [],
+        "query": "SELECT DISTINCT scene_id AS __text, scene_id AS __value FROM graph_sync_log WHERE tenant_id = '$tenant' AND scene_id IS NOT NULL ORDER BY 1",
+        "refresh": 2,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1h"
+    ],
+    "time_options": [
+      "5m",
+      "15m",
+      "1h",
+      "6h",
+      "12h",
+      "24h",
+      "2d",
+      "7d"
+    ]
+  },
+  "timezone": "Asia/Shanghai",
+  "title": "图服务审计与可观测（event_log / graph_sync_log）",
+  "uid": "campus-graph-audit",
+  "version": 1,
+  "weekStart": ""
+}

@@ -1,0 +1,213 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  main:
+    web-application-type: reactive
+  # Nacos 连接不在主配置里：import 会由 ConfigData 阶段直接建 gRPC 客户端，
+  # spring.autoconfigure.exclude 拦不住。统一放在 application-full.yml，
+  # 只有 --spring.profiles.active=full 才加载；local/lite 档不发起任何 Nacos 连接。
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_UNIQUE
+      routes:
+        # /api/admin/** 不是某个服务独占的路径（契约里 auth/user/realtime/notification 四家都在下面挂了管理接口），
+        # 所以必须先按"服务实际拥有的管理前缀"逐条前置，剩下没人认领的 /api/admin/** 才归 auth-service。
+        # 路由匹配是首个命中生效，前置顺序即优先级：漏一条前缀，对应的管理页就整块 500，而不是 404。
+        - id: realtime-service-admin
+          uri: lb://realtime-service
+          predicates:
+            - Path=/api/admin/realtime/**
+        - id: notification-service-admin
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/admin/notify/**
+        - id: user-service-portrait-admin
+          uri: lb://user-service
+          predicates:
+            - Path=/api/admin/portrait/**
+        - id: auth-service
+          uri: lb://auth-service
+          predicates:
+            - Path=/api/auth/**,/api/admin/**
+        - id: user-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/users/**
+        - id: graph-service
+          uri: lb://graph-service
+          predicates:
+            - Path=/api/graph/**
+        - id: data-service
+          uri: lb://data-service
+          predicates:
+            - Path=/api/data/**
+        - id: realtime-service
+          uri: lb://realtime-service
+          predicates:
+            - Path=/api/realtime/**,/api/admin/realtime/**
+        # 报告接口排在 ai-service 之前：网关按顺序匹配
+        - id: ai-report-service
+          uri: lb://ai-report-service
+          predicates:
+            - Path=/api/ai/portrait/**,/api/ai/weekly-report/**
+        - id: ai-service
+          uri: lb://ai-service
+          predicates:
+            - Path=/api/ai/**
+        - id: notification-service
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/notify/**,/ws/**
+        - id: file-service
+          uri: lb://file-service
+          predicates:
+            - Path=/api/files/**
+        - id: analytics-service
+          uri: lb://analytics-service
+          predicates:
+            - Path=/api/analytics/**
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      # 密码必须显式配置：容器里 REDIS_PASSWORD 非空而此处缺省时，
+      # Lettuce 以无密码方式连接，Redis 直接拒绝，表现为
+      # TokenBlacklistService 报 "Unable to connect to Redis"，策略=reject
+      # 于是每个请求都被判成「Token 已失效」。
+      password: ${REDIS_PASSWORD:}
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 32
+          max-idle: 16
+    sentinel:
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+      eager: true
+
+campus:
+  jwt:
+    # 无默认值：密钥缺失时启动即失败，而不是用一个仓库里公开的串静默跑起来。
+    # 必须通过 JWT_SECRET 环境变量或 Nacos 配置 campus.jwt.secret 提供（≥32 字节）。
+    secret: ${JWT_SECRET:}
+    access-token-ttl-seconds: 7200
+    refresh-token-ttl-seconds: 604800
+    issuer: campus-auth
+  gateway:
+    # 跨域允许来源（逗号分隔，支持 Ant 通配）。默认只放本机开发端口，
+    # 局域网/域名部署必须显式设置 CAMPUS_CORS_ALLOWED_ORIGIN_PATTERNS，
+    # 与 notification-service 的 WebSocket 来源同一口径：部署形态变化只改环境变量，不改代码。
+    cors:
+      allowed-origin-patterns: ${CAMPUS_CORS_ALLOWED_ORIGIN_PATTERNS:}
+    auth-rules:
+      anonymous-paths:
+        - /api/auth/login
+        - /api/auth/register
+        - /api/auth/refresh
+        - /api/auth/captcha
+      public-paths:
+        - /actuator/health
+        - /actuator/info
+        # 经 nginx 访问时路径带 /api 前缀（nginx 把 /api/ 反代到网关，
+        # 网关再用 RewritePath 去掉）。只列 /actuator/** 的话，运维探针
+        # GET /api/actuator/health 会被鉴权拦成 401，看起来像链路不通。
+        # 注意：这份 yml 会整体覆盖 AuthRulesProperties 里的 Java 默认值，
+        # 所以两处都要写，改一处不生效。
+        - /api/actuator/health
+        - /api/actuator/info
+        - /doc.html
+        - /v3/api-docs/**
+        - /swagger-ui/**
+        - /webjars/**
+      # 内部调用令牌：与 graph-service 的 graph.sync.internal-token 同源同值，
+      # 不写默认值——留默认等于把令牌提交进仓库，且会让人误以为不配也能用。
+      internal-token: ${GRAPH_INTERNAL_TOKEN:}
+      rules:
+        # order 5 前置：比 /api/admin/** 更具体，必须排在它之前才不会被粗规则抢走
+        - path: /api/graph/admin/**
+          roles: []
+          order: 5
+          internalOnly: true
+        # 轨迹告警重跑（契约 §5.9.1）：会写告警仓储，属运维动作，与 /api/graph/admin/** 同档。
+        # 路径写精确到 /rerun，不用 /api/realtime/trajectory/**：这条前缀下只要再出现
+        # 登录只读接口，通配就会把它一起锁成内部接口，而这类 403 很难联想到网关配置。
+        - path: /api/realtime/trajectory/rerun
+          roles: []
+          order: 6
+          internalOnly: true
+        # 跨场景只读联合查询（契约 §4.17）：ADMIN/TEACHER/COUNSELOR 可跨，STUDENT 不可。
+        # order 8 必须排在 /api/graph/** 之前——粗规则是"登录即可"，不前置的话学生也能调通，
+        # 矩阵就只是文档（t19 交付时的实际状态）。
+        - path: /api/graph/cross-scene
+          roles: [ADMIN, TEACHER, COUNSELOR]
+          order: 8
+        # 数据概览（契约 §3.1 逐字：ADMIN/TEACHER）。
+        # 网关侧补的理由：data-service 内有 @PreAuthorize 会拦，但 L1 不拦等于"任何登录用户
+        # 都能打到 data-service"，纵深只有一层。网关拒在入口，不依赖每个服务都记得写注解。
+        - path: /api/data/overview
+          roles: [ADMIN, TEACHER]
+          order: 9
+        # 手动触发湖仓作业（契约 §3.3 逐字：ADMIN）。会起后台作业，比读接口更需入口拦截。
+        - path: /api/data/jobs/**
+          roles: [ADMIN]
+          order: 9
+        # 数据质量报告（契约 §3.4 未标角色）。补 ADMIN 的依据不是"治理类应从严重"，
+        # 而是 data:quality:read 目前只授予 ADMIN——L1 复述服务内已有事实，不改变可达性。
+        # 耦合点：契约将来给 TEACHER 授予该权限点时，L1 必须同步放开。
+        - path: /api/data/quality/**
+          roles: [ADMIN]
+          order: 9
+        # 数据字典（契约 §3.5 未标角色），data:dict:read 目前只有 ADMIN。
+        - path: /api/data/dict/**
+          roles: [ADMIN]
+          order: 9
+        # ODS 明细（契约 §3 未逐条列出），data:ods:read 目前只有 ADMIN。
+        - path: /api/data/ods/**
+          roles: [ADMIN]
+          order: 9
+        # 模型状态：放开到所有登录用户。
+        #
+        # 契约原写 ADMIN，但学生/员工用 AI 助手时页面顶部要显示「推理服务正常」，
+        # 只给 ADMIN 会让那个指示灯对所有人都不亮——一个「服务是否可用」的只读状态，
+        # 没有敏感信息，没必要挡在角色后面。
+        # 认证仍然必须（下面没有任何一个 anonymous 规则匹配它），只是不再要求 ADMIN。
+        - path: /api/ai/status
+          roles: []
+          order: 9
+        - path: /api/admin/**
+          roles: [ADMIN]
+          order: 10
+        - path: /api/teacher/**
+          roles: [TEACHER, ADMIN]
+          order: 20
+        - path: /api/counselor/**
+          roles: [COUNSELOR, ADMIN]
+          order: 30
+        - path: /ws/**
+          roles: []
+          order: 40
+      authenticated-prefixes:
+        - /api/
+        - /ws/
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,gateway
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  level:
+    com.campus: INFO
+    org.springframework.cloud.gateway: WARN

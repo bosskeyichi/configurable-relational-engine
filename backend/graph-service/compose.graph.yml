@@ -1,0 +1,93 @@
+# graph-service 依赖的图库与本体服务（T4c 交付，T5 合并进总 compose）
+#
+# 说明（项目负责人确认的环境方案）：Docker 部署在 WSL2 Ubuntu 内执行，Windows 本机不跑 compose。
+# 本文件为可合并的片段，T5 用 docker compose -f docker-compose.yml -f compose.graph.yml 叠加。
+#
+# 依赖镜像拉取走国内加速（项目负责人要求）。拉不动时先 docker pull 单独试，仍失败记录并汇报。
+
+services:
+  neo4j:
+    image: neo4j:5.20-community
+    container_name: campus-neo4j
+    restart: unless-stopped
+    ports:
+      - "7474:7474"   # Browser
+      - "7687:7687"   # Bolt
+    environment:
+      # 密码只从 .env 注入，禁止硬编码到本文件（项目负责人纪律：凭据仅运行时使用）
+      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:?NEO4J_PASSWORD 未设置，请在 .env 或环境中提供}
+      # 内存预算（lite 档跑得动，full 档也不抢 Spark 的内存）
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_server_memory_pagecache_size: 512m
+      NEO4J_dbms_security_procedures_unrestricted: apoc.*,gds.*
+      NEO4J_dbms_security_procedures_allowlist: apoc.*,gds.*
+      # 图算法直接在库内跑（可选，演示用；正式结果仍以 Spark GraphX 为准）
+      NEO4J_PLUGINS: '["apoc"]'
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+      - ./neo4j:/var/lib/neo4j/import:ro      # 01-constraints.cypher / 02-load-all.cypher 与 CSV
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u $${NEO4J_USER:-neo4j} -p $${NEO4J_PASSWORD} 'RETURN 1' || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          memory: 2G          # ADR-17 双档内存预算：Neo4j 占 2G 上限
+    networks:
+      - campus-net
+
+  graph-service:
+    build:
+      context: ../backend/graph-service
+      dockerfile: Dockerfile
+    image: campus/graph-service:1.0.0
+    container_name: campus-graph-service
+    restart: unless-stopped
+    ports:
+      - "8084:8084"
+    environment:
+      # 图库
+      GRAPH_STORE: neo4j
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: ${NEO4J_USER:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:?NEO4J_PASSWORD 未设置}
+      # 结果库 campus_graph（与其他服务共用 PostgreSQL 18 实例，§103 任务1）
+      GRAPH_DB_URL: jdbc:postgresql://postgres:5432/campus_graph
+      GRAPH_DB_USER: ${PG_USER:-campus}
+      GRAPH_DB_PASSWORD: ${PG_PASSWORD:?PG_PASSWORD 未设置}
+      # Kafka 图同步（ADR-07 唯一外部写入通道）
+      KAFKA_SERVERS: kafka:9092
+      GRAPH_SYNC_ENABLED: "true"
+      GRAPH_INTERNAL_TOKEN: ${GRAPH_INTERNAL_TOKEN:?GRAPH_INTERNAL_TOKEN 未设置}
+      # 算法引擎：full=spark 产出后本服务只读；lite=local 内置引擎
+      GRAPH_ALGO_ENGINE: local
+      GRAPH_WCC_ENABLED: "true"
+      TZ: Asia/Shanghai
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8084/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    networks:
+      - campus-net
+
+volumes:
+  neo4j_data:
+  neo4j_logs:
+
+networks:
+  campus-net:
+    external: true

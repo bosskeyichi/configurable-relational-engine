@@ -1,0 +1,101 @@
+server:
+  port: 8085
+  shutdown: graceful
+
+spring:
+  application:
+    name: realtime-service
+  datasource:
+    # 生产：PostgreSQL campus_realtime（deploy/db/01-init-postgres.sql）；lite 演示：H2 内存库自动初始化
+    url: ${DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_realtime}}
+    username: ${DB_USER:${PG_USER:postgres}}
+    password: ${DB_PASSWORD:${PG_PASSWORD:}}
+    driver-class-name: ${DB_DRIVER:org.postgresql.Driver}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 3000
+  sql:
+    init:
+      mode: ${SQL_INIT_MODE:always}
+      schema-locations: classpath:schema-realtime.sql
+      # 建表失败必须暴露：之前是 true，表没建成也照常启动，
+      # 结果第一次查 warning_event 才报「关系不存在」，500 一路传到前端。
+      continue-on-error: false
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:127.0.0.1:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: realtime-service
+      auto-offset-reset: latest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+# 画像只读数据源：画像宽表在 campus_user，本服务的库是 campus_realtime。
+# 跨库直接 JOIN 违反「禁止跨库 JOIN」原则，因此单独开一条只读连接；
+# 生产上应给它只授 SELECT on student_portrait 的账号，与 ai-service 的只读数据源同一口径。
+campus:
+  # 实时库按场景分开（B3）。关闭时走 spring.datasource 单库，行为与改造前一致。
+  # 三场景各连自己的库：校园的学业预警不会出现在企业/医院的结果里。
+  scene-datasource:
+    enabled: ${SCENE_DB_SPLIT:false}
+    username: ${PG_USER:postgres}
+    password: ${PG_PASSWORD:}
+    pool-size: 6
+    urls:
+      campus: jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/campus_realtime_campus
+      enterprise: jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/campus_realtime_enterprise
+      hospital: jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/campus_realtime_hospital
+  # campus-common-web 的自动配置会建 JwtTokenProvider，读的是这一段。
+  # 缺它启动即抛 "campus.jwt.secret 未配置" 并无限重启。
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: ${JWT_ISSUER:campus-auth}
+  realtime:
+    portrait-datasource:
+      url: ${PORTRAIT_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PORTRAIT_DB:campus_user}}
+      username: ${PORTRAIT_DB_USER:${PG_USER:postgres}}
+      password: ${PORTRAIT_DB_PASSWORD:${PG_PASSWORD:}}
+      driver-class-name: ${PORTRAIT_DB_DRIVER:org.postgresql.Driver}
+    # lite 档默认关闭 Kafka 监听（无 Kafka 也能启动并演示）；full 档置 true
+    kafka-enabled: ${KAFKA_ENABLED:false}
+    consume-topic: campus.cdc.consume
+    borrow-topic: campus.cdc.borrow
+    behavior-topic: campus.behavior.log
+    warning-topic: campus.warning.event
+    ws-push-topic: campus.ws.push
+    rule-refresh-seconds: 60
+    # 场景配置（第九轮候选10）：只取规则展示名，判定阈值仍以本服务 warning_rule 表为准。
+    # 不配地址时不报错，规则名回退数据库的 rule_name 并在出参标 labelSource=db。
+    graph-base-url: ${GRAPH_BASE_URL:http://127.0.0.1:8084}
+    scene-cache-seconds: ${SCENE_CACHE_SECONDS:30}
+    # 内部接口令牌：与 graph-service 的 graph.sync.internal-token 同源同值（GRAPH_INTERNAL_TOKEN）。
+    # 不写默认值——留默认等于把令牌提交进仓库，且会让人误以为不配也能用；空串即"一律拒绝"
+    internal-token: ${GRAPH_INTERNAL_TOKEN:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    # Redis 是「可降级依赖」（架构 §10.4：排行榜降级为内存、预警去重降级为 DB 唯一键），
+    # 因此默认不把它计入整体健康状态；full 档需要严格探测时置 REDIS_HEALTH_ENABLED=true。
+    # 历史问题：redis 未起时 /actuator/health 整体 DOWN(503)，导致容器 healthcheck 误判服务不可用。
+    redis:
+      enabled: ${REDIS_HEALTH_ENABLED:false}
+
+logging:
+  level:
+    com.campus.realtime: INFO
+    org.springframework.kafka: WARN
+

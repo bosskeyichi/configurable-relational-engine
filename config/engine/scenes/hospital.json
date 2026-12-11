@@ -1,0 +1,811 @@
+{
+  "scene": {
+    "id": "hospital",
+    "name": "医院诊疗关系",
+    "version": "1.0.0",
+    "status": "active",
+    "summary": "患者-医生-科室-就诊-处方五层结构，覆盖医患关系网络、诊疗协作与随访风险。隐私约束比校园更严：患者标识一律标记 PII 并默认脱敏。",
+    "owner": "architect",
+    "locale": "zh-CN"
+  },
+  "compatibility": {
+    "schemaVersion": "1.0.0",
+    "matrix": [
+      "1.0.0"
+    ],
+    "note": "同版本可热切换；跨版本需重启并走离线迁移。借鉴 Cascade 版本兼容矩阵与 Nacho/Skyve 声明式注册。"
+  },
+  "entityTypes": [
+    {
+      "key": "patient",
+      "label": "患者",
+      "graphLabel": "Patient",
+      "idPrefix": "PT",
+      "businessKey": [
+        "patientId"
+      ],
+      "attributes": [
+        "visitCount",
+        "adherenceRate",
+        "ageYears",
+        "riskLevel"
+      ]
+    },
+    {
+      "key": "doctor",
+      "label": "医生",
+      "graphLabel": "Doctor",
+      "idPrefix": "DR",
+      "businessKey": [
+        "doctorId"
+      ],
+      "attributes": [
+        "caseCount",
+        "avgSatisfaction",
+        "specialtyLevel",
+        "shiftCount",
+        "dutyHours",
+        "onCallDays",
+        "shiftName",
+        "duties",
+        "department"
+      ]
+    },
+    {
+      "key": "department",
+      "label": "科室",
+      "graphLabel": "ClinicDept",
+      "idPrefix": "CD",
+      "businessKey": [
+        "deptCode"
+      ],
+      "attributes": [
+        "bedCount",
+        "occupancyRate",
+        "staffCount"
+      ]
+    },
+    {
+      "key": "visit",
+      "label": "就诊",
+      "graphLabel": "Visit",
+      "idPrefix": "VS",
+      "businessKey": [
+        "visitId"
+      ],
+      "attributes": [
+        "durationMin",
+        "costAmount",
+        "isEmergency"
+      ]
+    },
+    {
+      "key": "prescription",
+      "label": "处方",
+      "graphLabel": "Prescription",
+      "idPrefix": "RX",
+      "businessKey": [
+        "rxId"
+      ],
+      "attributes": [
+        "itemCount",
+        "totalAmount",
+        "isAntibiotic"
+      ]
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "TREATED_BY",
+      "label": "接诊医生",
+      "from": "visit",
+      "to": "doctor",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "PATIENT_OF",
+      "label": "患者本人",
+      "from": "visit",
+      "to": "patient",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "IN_DEPT",
+      "label": "就诊科室",
+      "from": "visit",
+      "to": "department",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "PRESCRIBED_IN",
+      "label": "开出处方",
+      "from": "prescription",
+      "to": "visit",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "REFERS_TO",
+      "label": "转诊",
+      "from": "doctor",
+      "to": "doctor",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "COLLAB_DOCTOR",
+      "label": "会诊协作",
+      "from": "doctor",
+      "to": "doctor",
+      "directed": false,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": [
+        "weight"
+      ]
+    }
+  ],
+  "eventTypes": [
+    {
+      "key": "PATIENT_REGISTERED",
+      "label": "患者建档",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.patientId"
+      ],
+      "payload": [
+        {
+          "name": "patientId",
+          "type": "string"
+        },
+        {
+          "name": "ageYears",
+          "type": "integer"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "attribute.delta",
+          "entity": "patient",
+          "instance": "$.patientId",
+          "key": "visitCount",
+          "value": 0,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "VISIT_STARTED",
+      "label": "开始就诊",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.visitId"
+      ],
+      "payload": [
+        {
+          "name": "visitId",
+          "type": "string"
+        },
+        {
+          "name": "patientId",
+          "type": "string"
+        },
+        {
+          "name": "doctorId",
+          "type": "string"
+        },
+        {
+          "name": "deptCode",
+          "type": "string"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "PATIENT_OF",
+          "from": "$.visitId",
+          "to": "$.patientId",
+          "validFrom": "$.occurredAt"
+        },
+        {
+          "kind": "relation.upsert",
+          "relation": "TREATED_BY",
+          "from": "$.visitId",
+          "to": "$.doctorId",
+          "validFrom": "$.occurredAt"
+        },
+        {
+          "kind": "relation.upsert",
+          "relation": "IN_DEPT",
+          "from": "$.visitId",
+          "to": "$.deptCode",
+          "validFrom": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "patient",
+          "instance": "$.patientId",
+          "key": "visitCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "doctor",
+          "instance": "$.doctorId",
+          "key": "caseCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "VISIT_FINISHED",
+      "label": "就诊结束",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.visitId",
+        "$.occurredAt"
+      ],
+      "payload": [
+        {
+          "name": "visitId",
+          "type": "string"
+        },
+        {
+          "name": "durationMin",
+          "type": "integer"
+        },
+        {
+          "name": "costAmount",
+          "type": "number"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "attribute.set",
+          "entity": "visit",
+          "instance": "$.visitId",
+          "key": "durationMin",
+          "value": "$.durationMin",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "visit",
+          "instance": "$.visitId",
+          "key": "costAmount",
+          "value": "$.costAmount",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "PRESCRIPTION_ISSUED",
+      "label": "开具处方",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.rxId"
+      ],
+      "payload": [
+        {
+          "name": "rxId",
+          "type": "string"
+        },
+        {
+          "name": "visitId",
+          "type": "string"
+        },
+        {
+          "name": "itemCount",
+          "type": "integer"
+        },
+        {
+          "name": "totalAmount",
+          "type": "number"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "PRESCRIBED_IN",
+          "from": "$.rxId",
+          "to": "$.visitId",
+          "validFrom": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "prescription",
+          "instance": "$.rxId",
+          "key": "itemCount",
+          "value": "$.itemCount",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "DOCTOR_REFERRED",
+      "label": "医生转诊",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.fromDoctorId",
+        "$.toDoctorId",
+        "$.occurredAt"
+      ],
+      "payload": [
+        {
+          "name": "fromDoctorId",
+          "type": "string"
+        },
+        {
+          "name": "toDoctorId",
+          "type": "string"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "REFERS_TO",
+          "from": "$.fromDoctorId",
+          "to": "$.toDoctorId",
+          "validFrom": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "CONSULT_COLLAB",
+      "label": "会诊协作",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.fromDoctorId",
+        "$.toDoctorId",
+        "$.occurredAt"
+      ],
+      "payload": [
+        {
+          "name": "fromDoctorId",
+          "type": "string"
+        },
+        {
+          "name": "toDoctorId",
+          "type": "string"
+        },
+        {
+          "name": "weight",
+          "type": "number"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "COLLAB_DOCTOR",
+          "from": "$.fromDoctorId",
+          "to": "$.toDoctorId",
+          "validFrom": "$.occurredAt",
+          "properties": {
+            "weight": "$.weight"
+          }
+        }
+      ]
+    }
+  ],
+  "attributes": [
+    {
+      "key": "visitCount",
+      "label": "就诊次数",
+      "valueType": "integer",
+      "aggregation": "sum",
+      "owner": "patient",
+      "pii": false
+    },
+    {
+      "key": "adherenceRate",
+      "label": "依从率",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "patient",
+      "pii": false
+    },
+    {
+      "key": "ageYears",
+      "label": "年龄",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "patient",
+      "pii": true
+    },
+    {
+      "key": "riskLevel",
+      "label": "风险等级",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "patient",
+      "pii": false
+    },
+    {
+      "key": "caseCount",
+      "label": "接诊量",
+      "valueType": "integer",
+      "aggregation": "sum",
+      "owner": "doctor",
+      "pii": false
+    },
+    {
+      "key": "shiftCount",
+      "label": "本月班次数",
+      "valueType": "integer",
+      "aggregation": "sum",
+      "owner": "doctor",
+      "pii": false
+    },
+    {
+      "key": "dutyHours",
+      "label": "值班时长",
+      "valueType": "number",
+      "aggregation": "sum",
+      "owner": "doctor",
+      "pii": false
+    },
+    {
+      "key": "onCallDays",
+      "label": "值班天数",
+      "valueType": "integer",
+      "aggregation": "sum",
+      "owner": "doctor",
+      "pii": false
+    },
+    {
+      "key": "avgSatisfaction",
+      "label": "满意度",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "doctor",
+      "pii": false
+    },
+    {
+      "key": "specialtyLevel",
+      "label": "专技等级",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "doctor",
+      "pii": false
+    },
+    {
+      "key": "weight",
+      "label": "协作强度",
+      "valueType": "number",
+      "aggregation": "sum",
+      "owner": "doctor",
+      "pii": false
+    },
+    {
+      "key": "bedCount",
+      "label": "床位数",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "department",
+      "pii": false
+    },
+    {
+      "key": "occupancyRate",
+      "label": "床位使用率",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "department",
+      "pii": false
+    },
+    {
+      "key": "staffCount",
+      "label": "在岗人数",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "department",
+      "pii": false
+    },
+    {
+      "key": "durationMin",
+      "label": "就诊时长",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "visit",
+      "pii": false
+    },
+    {
+      "key": "costAmount",
+      "label": "费用金额",
+      "valueType": "number",
+      "aggregation": "sum",
+      "owner": "visit",
+      "pii": false
+    },
+    {
+      "key": "isEmergency",
+      "label": "是否急诊",
+      "valueType": "boolean",
+      "aggregation": "last",
+      "owner": "visit",
+      "pii": false
+    },
+    {
+      "key": "itemCount",
+      "label": "药品项数",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "prescription",
+      "pii": false
+    },
+    {
+      "key": "totalAmount",
+      "label": "处方金额",
+      "valueType": "number",
+      "aggregation": "sum",
+      "owner": "prescription",
+      "pii": false
+    },
+    {
+      "key": "isAntibiotic",
+      "label": "含抗生素",
+      "valueType": "boolean",
+      "aggregation": "last",
+      "owner": "prescription",
+      "pii": false
+    },
+    {
+      "key": "shiftName",
+      "label": "常用班次",
+      "valueType": "string",
+      "aggregation": "last",
+      "owner": "doctor",
+      "pii": false
+    },
+    {
+      "key": "department",
+      "label": "所属科室",
+      "valueType": "string",
+      "aggregation": "last",
+      "owner": "doctor",
+      "pii": false
+    },
+    {
+      "key": "duties",
+      "label": "值班记录",
+      "valueType": "string",
+      "aggregation": "last",
+      "owner": "doctor",
+      "pii": false
+    }
+  ],
+  "metrics": [
+    {
+      "key": "careIntensity",
+      "label": "诊疗强度",
+      "kind": "weighted",
+      "inputs": [
+        "visitCount",
+        "durationMin"
+      ],
+      "expression": "min(visitCount, 20) * 4 + min(durationMin, 120) * 0.5",
+      "weight": 0.4
+    },
+    {
+      "key": "adherenceScore",
+      "label": "依从得分",
+      "kind": "weighted",
+      "inputs": [
+        "adherenceRate"
+      ],
+      "expression": "adherenceRate * 100",
+      "weight": 0.3
+    },
+    {
+      "key": "riskScore",
+      "label": "风险得分",
+      "kind": "weighted",
+      "inputs": [
+        "riskLevel",
+        "ageYears"
+      ],
+      "expression": "riskLevel * 20 + min(ageYears, 90) * 0.4",
+      "weight": 0.3
+    },
+    {
+      "key": "patientProfileScore",
+      "label": "患者综合分",
+      "kind": "expression",
+      "inputs": [
+        "careIntensity",
+        "adherenceScore",
+        "riskScore"
+      ],
+      "expression": "careIntensity * 0.4 + adherenceScore * 0.3 + riskScore * 0.3"
+    }
+  ],
+  "rules": [
+    {
+      "key": "HIGH_RISK_PATIENT",
+      "label": "高危患者",
+      "kind": "threshold",
+      "inputs": [
+        "riskLevel",
+        "ageYears"
+      ],
+      "expression": "riskLevel >= 3 && ageYears > 65",
+      "severity": "high",
+      "cooldownHours": 24
+    },
+    {
+      "key": "LOW_ADHERENCE",
+      "label": "依从性偏低",
+      "kind": "threshold",
+      "inputs": [
+        "adherenceRate"
+      ],
+      "expression": "adherenceRate < 0.5",
+      "severity": "medium",
+      "cooldownHours": 72
+    },
+    {
+      "key": "ANTIBIOTIC_OVERUSE",
+      "label": "抗生素过度使用",
+      "kind": "threshold",
+      "inputs": [
+        "isAntibiotic",
+        "itemCount"
+      ],
+      "expression": "isAntibiotic > 0 && itemCount > 4",
+      "severity": "medium",
+      "cooldownHours": 48
+    }
+  ],
+  "terminology": {
+    "patient": "患者",
+    "doctor": "医生",
+    "department": "科室",
+    "visit": "就诊",
+    "prescription": "处方",
+    "triage": "分诊",
+    "referral": "转诊",
+    "followup": "随访",
+    "warning": "预警",
+    "group": "科室",
+    "communityLabels": "急症诊疗圈,慢病随访圈,会诊枢纽圈,低互动圈"
+  },
+  "ui": {
+    "persona": {
+      "label": "医护端",
+      "me": "我的排班",
+      "peer": "同事"
+    },
+    "nav": [
+      "graph",
+      "assistant",
+      "messages",
+      "timeline",
+      "shift",
+      "conflict",
+      "who-can-help"
+    ],
+    "labels": {
+      "graph": "诊疗关系图谱",
+      "assistant": "AI 助手",
+      "messages": "站内消息",
+      "timeline": "诊疗时间线",
+      "shift": "我的排班",
+      "conflict": "排班冲突检测",
+      "who-can-help": "谁能帮我"
+    },
+    "capabilities": [
+      "诊疗关系图谱",
+      "高危患者随访优先级",
+      "依从性预警",
+      "排班冲突检测",
+      "跨科室会诊协作"
+    ]
+  },
+  "views": [
+    {
+      "key": "careGraph",
+      "label": "诊疗关系图",
+      "kind": "graph",
+      "entry": "patient",
+      "fields": [
+        "visitCount",
+        "careIntensity",
+        "riskScore"
+      ]
+    },
+    {
+      "key": "patientProfile",
+      "label": "患者画像",
+      "kind": "profile",
+      "entry": "patient",
+      "fields": [
+        "careIntensity",
+        "adherenceScore",
+        "riskScore",
+        "patientProfileScore"
+      ]
+    },
+    {
+      "key": "careTimeline",
+      "label": "就诊时间线",
+      "kind": "timeline",
+      "entry": "visit",
+      "fields": [
+        "durationMin",
+        "costAmount"
+      ]
+    }
+  ],
+  "privacy": {
+    "piiAttributes": [
+      "ageYears"
+    ],
+    "mask": "hash",
+    "crossSceneSharing": false
+  },
+  "limits": {
+    "maxNodesPerScene": 200000,
+    "eventRetentionDays": 1825,
+    "queryMaxDepth": 3
+  },
+  "extensions": {
+    "bilateralMatching": {
+      "enabled": false,
+      "note": "医患匹配可双向，涉及公平性约束，暂不启用"
+    },
+    "trustPropagation": {
+      "enabled": false,
+      "note": "医生声誉传播需要资质数据，未接入"
+    },
+    "spatioTemporalAnomaly": {
+      "enabled": false,
+      "note": "院内时空异常暂不适用"
+    },
+    "multiTenant": {
+      "enabled": false,
+      "note": "租户由部署时的目录层级区分，患者数据按租户隔离，文件内不出现租户字段"
+    },
+    "pluggablePositionSource": {
+      "enabled": false,
+      "note": "医院场景不接入位置源，开关与其余场景保持同一结构"
+    }
+  }
+}

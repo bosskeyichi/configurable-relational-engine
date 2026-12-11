@@ -1,0 +1,74 @@
+server:
+  port: 8082
+
+# 本地自检 profile：无 Redis/Nacos 时用真实 PostgreSQL 验证 user-service 可启动与画像契约
+# §103 任务2：从 H2(MODE=MySQL) 换成 PostgreSQL，测试库与部署库同引擎
+spring:
+  application:
+    name: user-service
+  config:
+    import: ""
+  autoconfigure:
+    exclude:
+      # 自检档不装 Nacos：config 侧不再连 9848 拉远程配置，discovery 侧不再拉 gRPC 长连接。
+      # 只写 enabled=false 不够——NacosServiceAutoConfiguration 与 bootstrap 配置仍会建 gRPC 客户端，
+      # 9848 的 Connection refused 会被 remote.worker 每 5s 重试一次，正是 §103 任务4 要消除的噪音。
+      # 类名取自两个 starter jar 的 META-INF/spring/...AutoConfiguration.imports；写错会在启动时报
+      # "could not be excluded because they are not auto-configuration classes"，不会被静默忽略。
+      - com.alibaba.cloud.nacos.NacosConfigAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosConfigEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosDiscoveryEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.registry.NacosServiceRegistryAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryHeartBeatConfiguration
+      - com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.configclient.NacosConfigServerAutoConfiguration
+      - com.alibaba.cloud.nacos.loadbalancer.LoadBalancerNacosAutoConfiguration
+      - com.alibaba.cloud.nacos.NacosServiceAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+  datasource:
+    # 自检表建在独立 schema（默认 selfcheck）里，与 T1 的业务表（public）互不干扰
+    url: ${PG_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_user}?currentSchema=${PG_SCHEMA:selfcheck}}
+    driver-class-name: org.postgresql.Driver
+    username: ${PG_USER:postgres}
+    password: ${PG_PASSWORD:}
+  sql:
+    init:
+      mode: always
+      # 同 auth-service：显式声明 UTF-8 是脚本约定，不依赖客户端默认编码。
+      encoding: UTF-8
+      schema-locations: classpath:db/pg-schema-user.sql
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      timeout: 300ms
+  kafka:
+    bootstrap-servers: 127.0.0.1:9092
+    producer:
+      properties:
+        max.block.ms: 1000
+        delivery.timeout.ms: 2000
+        request.timeout.ms: 1000
+
+campus:
+  jwt:
+    # 同 auth-service 的自检档：不写死字面量，缺失时启动即失败。
+    secret: ${JWT_SECRET:}
+  portrait:
+    weights:
+      version: v1
+      potential: { score: 0.40, borrow: 0.20, courseBreadth: 0.20, club: 0.10, honor: 0.10 }
+      activity: { login: 0.30, consume: 0.25, borrow: 0.25, libGate: 0.20 }
+      thresholds: { veryHigh: 0.8, high: 0.6, medium: 0.4, low: 0.2 }
+
+logging:
+  level:
+    com.campus: INFO
+    com.alibaba.nacos: ERROR

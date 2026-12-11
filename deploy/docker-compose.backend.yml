@@ -1,0 +1,205 @@
+# T4a 后端骨架最小可运行栈（api-gateway + auth-service + user-service + PostgreSQL18/pgvector + Redis）
+# 用途：在 Ubuntu 22.04（your-vm-host）上验证三服务真实联调；完整 10 服务 lite 档由 T5 集成收尾。
+# 用法：
+#   cp .env.example .env && vim .env     # 填数据库/Redis 密码（禁止把真实密码写进本文件）
+#   docker compose -f docker-compose.backend.yml up -d
+#   docker compose -f docker-compose.backend.yml ps
+# 镜像全部走可配置的国内加速前缀（默认阿里云/1ms），拉不动时改 REGISTRY_MIRROR 再重试。
+version: "3.8"
+
+x-common-env: &common-env
+  TZ: Asia/Shanghai
+  NACOS_SERVER_ADDR: nacos:8848
+  PG_HOST: postgres
+  PG_PORT: "5432"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  KAFKA_SERVERS: ""
+
+x-jvm: &jvm
+  JAVA_TOOL_OPTIONS: >-
+    -Xms128m -Xmx320m
+    -Duser.timezone=Asia/Shanghai
+    -Dfile.encoding=UTF-8
+
+services:
+  # PostgreSQL 18 + pgvector（§103 任务1：结构化/向量/证据/asOf 快照同库同事务）
+  # 镜像用 pgvector 官方变体，扩展随镜像自带；初始化脚本按顺序执行 01 建库 → 02 建表 → 03 视图 → 04/05 种子
+  postgres:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/pgvector/pgvector:pg18
+    container_name: campus-postgres
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      POSTGRES_USER: ${PG_USER:?请在 .env 设置 PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?请在 .env 设置 PG_PASSWORD}
+      POSTGRES_DB: campus_auth
+      # C 排序规则下 UTF-8 中文按码点比较，行为确定；locale 由 PG 自身决定，不随宿主变
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    command:
+      - postgres
+      - -c
+      - max_connections=300
+      - -c
+      - timezone=Asia/Shanghai
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../deploy/db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER} -d campus_auth"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+
+  redis:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/library/redis:7-alpine
+    container_name: campus-redis
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+    command: ["redis-server", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--requirepass", "${REDIS_PASSWORD:?请在 .env 设置 REDIS_PASSWORD}"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+  nacos:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/nacos/nacos-server:v2.3.2
+    container_name: campus-nacos
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MODE: standalone
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      JVM_XMN: 128m
+      NACOS_AUTH_ENABLE: "false"
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8848/nacos/v1/console/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: 640M
+
+  auth-service:
+    build:
+      context: ..
+      dockerfile: backend/docker/Dockerfile.service
+      args:
+        MODULE: auth-service
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/auth-service:1.0.0
+    container_name: campus-auth
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      NACOS_NAMESPACE: campus
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET（≥32 字节）}
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -f http://127.0.0.1:8081/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  user-service:
+    build:
+      context: ..
+      dockerfile: backend/docker/Dockerfile.service
+      args:
+        MODULE: user-service
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/user-service:1.0.0
+    container_name: campus-user
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      NACOS_NAMESPACE: campus
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET（≥32 字节）}
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -f http://127.0.0.1:8082/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          memory: 640M
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: backend/docker/Dockerfile.service
+      args:
+        MODULE: api-gateway
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/api-gateway:1.0.0
+    container_name: campus-gateway
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+      NACOS_NAMESPACE: campus
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET（≥32 字节）}
+      SENTINEL_DASHBOARD: ""
+    ports:
+      - "8080:8080"
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -f http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+volumes:
+  postgres-data:

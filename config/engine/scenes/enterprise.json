@@ -1,0 +1,724 @@
+{
+  "scene": {
+    "id": "enterprise",
+    "name": "企业组织关系",
+    "version": "1.0.0",
+    "status": "active",
+    "summary": "员工-部门-项目-汇报线四层结构，覆盖组织协作网络、项目参与度与人员流动风险。校园场景的同一套引擎换配置即可承载企业域。",
+    "owner": "architect",
+    "locale": "zh-CN"
+  },
+  "compatibility": {
+    "schemaVersion": "1.0.0",
+    "matrix": [
+      "1.0.0"
+    ],
+    "note": "同版本可热切换；跨版本需重启并走离线迁移。借鉴 Cascade 版本兼容矩阵与 Nacho/Skyve 声明式注册。"
+  },
+  "entityTypes": [
+    {
+      "key": "employee",
+      "label": "员工",
+      "graphLabel": "Employee",
+      "idPrefix": "E",
+      "businessKey": [
+        "employeeId"
+      ],
+      "attributes": [
+        "tenureMonths",
+        "projectCount",
+        "collabCount",
+        "performanceScore",
+        "overtimeHours"
+      ]
+    },
+    {
+      "key": "department",
+      "label": "部门",
+      "graphLabel": "Department",
+      "idPrefix": "DPT",
+      "businessKey": [
+        "deptCode"
+      ],
+      "attributes": [
+        "headcount",
+        "avgTenure",
+        "budgetUtilization"
+      ]
+    },
+    {
+      "key": "project",
+      "label": "项目",
+      "graphLabel": "Project",
+      "idPrefix": "PJ",
+      "businessKey": [
+        "projectCode"
+      ],
+      "attributes": [
+        "memberCount",
+        "durationDays",
+        "completionRate",
+        "overBudget"
+      ]
+    },
+    {
+      "key": "role",
+      "label": "岗位",
+      "graphLabel": "JobRole",
+      "idPrefix": "RL",
+      "businessKey": [
+        "roleCode"
+      ],
+      "attributes": [
+        "level",
+        "roleHeadcount"
+      ]
+    },
+    {
+      "key": "office",
+      "label": "办公点",
+      "graphLabel": "Office",
+      "idPrefix": "OF",
+      "businessKey": [
+        "officeCode"
+      ],
+      "attributes": [
+        "capacity",
+        "seatUsage"
+      ]
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "REPORTS_TO",
+      "label": "汇报给",
+      "from": "employee",
+      "to": "employee",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "MEMBER_OF",
+      "label": "隶属于",
+      "from": "employee",
+      "to": "department",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "WORKS_ON",
+      "label": "参与项目",
+      "from": "employee",
+      "to": "project",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "COLLABORATES",
+      "label": "协作",
+      "from": "employee",
+      "to": "employee",
+      "directed": false,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": [
+        "weight"
+      ]
+    },
+    {
+      "key": "HOLDS_ROLE",
+      "label": "担任岗位",
+      "from": "employee",
+      "to": "role",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "SEATED_AT",
+      "label": "工位在",
+      "from": "employee",
+      "to": "office",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "UNDER_DEPT",
+      "label": "部门归属",
+      "from": "department",
+      "to": "department",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    }
+  ],
+  "eventTypes": [
+    {
+      "key": "EMPLOYEE_ONBOARD",
+      "label": "员工入职",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.employeeId"
+      ],
+      "payload": [
+        {
+          "name": "employeeId",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "deptCode",
+          "type": "string"
+        },
+        {
+          "name": "roleCode",
+          "type": "string"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "MEMBER_OF",
+          "from": "$.employeeId",
+          "to": "$.deptCode",
+          "validFrom": "$.occurredAt"
+        },
+        {
+          "kind": "relation.upsert",
+          "relation": "HOLDS_ROLE",
+          "from": "$.employeeId",
+          "to": "$.roleCode",
+          "validFrom": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "department",
+          "instance": "$.deptCode",
+          "key": "headcount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "EMPLOYEE_LEAVE",
+      "label": "员工离职",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.employeeId",
+        "$.occurredAt"
+      ],
+      "payload": [
+        {
+          "name": "employeeId",
+          "type": "string"
+        },
+        {
+          "name": "reason",
+          "type": "enum",
+          "values": [
+            "voluntary",
+            "involuntary",
+            "retire"
+          ]
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "attribute.delta",
+          "entity": "employee",
+          "instance": "$.employeeId",
+          "key": "tenureMonths",
+          "value": 0,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "PROJECT_JOINED",
+      "label": "加入项目",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.employeeId",
+        "$.projectCode"
+      ],
+      "payload": [
+        {
+          "name": "employeeId",
+          "type": "string"
+        },
+        {
+          "name": "projectCode",
+          "type": "string"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "WORKS_ON",
+          "from": "$.employeeId",
+          "to": "$.projectCode",
+          "validFrom": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "project",
+          "instance": "$.projectCode",
+          "key": "memberCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "employee",
+          "instance": "$.employeeId",
+          "key": "projectCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "COLLAB_RECORDED",
+      "label": "协作记录",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.fromId",
+        "$.toId",
+        "$.occurredAt"
+      ],
+      "payload": [
+        {
+          "name": "fromId",
+          "type": "string"
+        },
+        {
+          "name": "toId",
+          "type": "string"
+        },
+        {
+          "name": "weight",
+          "type": "number"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "COLLABORATES",
+          "from": "$.fromId",
+          "to": "$.toId",
+          "validFrom": "$.occurredAt",
+          "properties": {
+            "weight": "$.weight"
+          }
+        }
+      ]
+    },
+    {
+      "key": "TRANSFER_APPROVED",
+      "label": "调岗通过",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.employeeId",
+        "$.occurredAt"
+      ],
+      "payload": [
+        {
+          "name": "employeeId",
+          "type": "string"
+        },
+        {
+          "name": "fromDept",
+          "type": "string"
+        },
+        {
+          "name": "deptCode",
+          "type": "string"
+        },
+        {
+          "name": "toDept",
+          "type": "string"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "MEMBER_OF",
+          "from": "$.employeeId",
+          "to": "$.toDept",
+          "validFrom": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "department",
+          "instance": "$.toDept",
+          "key": "headcount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    }
+  ],
+  "attributes": [
+    {
+      "key": "tenureMonths",
+      "label": "司龄月数",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "employee",
+      "pii": false
+    },
+    {
+      "key": "projectCount",
+      "label": "参与项目数",
+      "valueType": "integer",
+      "aggregation": "sum",
+      "owner": "employee",
+      "pii": false
+    },
+    {
+      "key": "collabCount",
+      "label": "协作人数",
+      "valueType": "integer",
+      "aggregation": "sum",
+      "owner": "employee",
+      "pii": false
+    },
+    {
+      "key": "performanceScore",
+      "label": "绩效分",
+      "valueType": "number",
+      "aggregation": "last",
+      "owner": "employee",
+      "pii": false
+    },
+    {
+      "key": "overtimeHours",
+      "label": "加班小时",
+      "valueType": "number",
+      "aggregation": "sum",
+      "owner": "employee",
+      "pii": false
+    },
+    {
+      "key": "headcount",
+      "label": "部门在职人数",
+      "valueType": "integer",
+      "aggregation": "sum",
+      "owner": "department",
+      "pii": false
+    },
+    {
+      "key": "roleHeadcount",
+      "label": "岗位在岗人数",
+      "valueType": "integer",
+      "aggregation": "sum",
+      "owner": "role",
+      "pii": false
+    },
+    {
+      "key": "avgTenure",
+      "label": "平均司龄",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "department",
+      "pii": false
+    },
+    {
+      "key": "budgetUtilization",
+      "label": "预算使用率",
+      "valueType": "number",
+      "aggregation": "last",
+      "owner": "department",
+      "pii": false
+    },
+    {
+      "key": "memberCount",
+      "label": "项目人数",
+      "valueType": "integer",
+      "aggregation": "sum",
+      "owner": "project",
+      "pii": false
+    },
+    {
+      "key": "durationDays",
+      "label": "项目天数",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "project",
+      "pii": false
+    },
+    {
+      "key": "completionRate",
+      "label": "完成率",
+      "valueType": "number",
+      "aggregation": "last",
+      "owner": "project",
+      "pii": false
+    },
+    {
+      "key": "overBudget",
+      "label": "超预算",
+      "valueType": "boolean",
+      "aggregation": "last",
+      "owner": "project",
+      "pii": false
+    },
+    {
+      "key": "level",
+      "label": "职级",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "role",
+      "pii": false
+    },
+    {
+      "key": "capacity",
+      "label": "工位容量",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "office",
+      "pii": false
+    },
+    {
+      "key": "seatUsage",
+      "label": "工位使用",
+      "valueType": "integer",
+      "aggregation": "sum",
+      "owner": "office",
+      "pii": false
+    },
+    {
+      "key": "weight",
+      "label": "协作强度",
+      "valueType": "number",
+      "aggregation": "sum",
+      "owner": "employee",
+      "pii": false
+    }
+  ],
+  "metrics": [
+    {
+      "key": "engagementScore",
+      "label": "投入度",
+      "kind": "weighted",
+      "inputs": [
+        "projectCount",
+        "collabCount",
+        "overtimeHours"
+      ],
+      "expression": "min(projectCount, 8) * 6 + min(collabCount, 30) * 2 + min(overtimeHours, 40)",
+      "weight": 0.4
+    },
+    {
+      "key": "stabilityScore",
+      "label": "稳定性",
+      "kind": "weighted",
+      "inputs": [
+        "tenureMonths",
+        "performanceScore"
+      ],
+      "expression": "min(tenureMonths, 60) * 1.2 + performanceScore * 0.4",
+      "weight": 0.35
+    },
+    {
+      "key": "networkScore",
+      "label": "网络中心度",
+      "kind": "ratio",
+      "inputs": [
+        "collabCount"
+      ],
+      "expression": "min(collabCount, 50) * 2",
+      "weight": 0.25
+    },
+    {
+      "key": "talentScore",
+      "label": "综合人才分",
+      "kind": "expression",
+      "inputs": [
+        "engagementScore",
+        "stabilityScore",
+        "networkScore"
+      ],
+      "expression": "engagementScore * 0.4 + stabilityScore * 0.35 + networkScore * 0.25"
+    }
+  ],
+  "rules": [
+    {
+      "key": "ATTRITION_RISK",
+      "label": "离职风险",
+      "kind": "threshold",
+      "inputs": [
+        "tenureMonths",
+        "performanceScore",
+        "overtimeHours"
+      ],
+      "expression": "tenureMonths < 12 && performanceScore < 60",
+      "severity": "high",
+      "cooldownHours": 24
+    },
+    {
+      "key": "OVERLOAD",
+      "label": "负荷过重",
+      "kind": "threshold",
+      "inputs": [
+        "overtimeHours",
+        "projectCount"
+      ],
+      "expression": "overtimeHours > 40 && projectCount > 3",
+      "severity": "medium",
+      "cooldownHours": 12
+    },
+    {
+      "key": "SILO_RISK",
+      "label": "协作孤岛",
+      "kind": "threshold",
+      "inputs": [
+        "collabCount",
+        "tenureMonths"
+      ],
+      "expression": "collabCount < 3 && tenureMonths > 6",
+      "severity": "medium",
+      "cooldownHours": 48
+    }
+  ],
+  "terminology": {
+    "employee": "员工",
+    "department": "部门",
+    "project": "项目",
+    "role": "岗位",
+    "office": "办公点",
+    "attrition": "人员流失",
+    "collab": "协作",
+    "talent": "人才",
+    "headcount": "部门在职人数",
+    "roleHeadcount": "岗位在岗人数",
+    "warning": "预警",
+    "group": "部门",
+    "communityLabels": "核心协作圈,项目攻坚圈,跨部门枢纽,边缘观察圈"
+  },
+  "ui": {
+    "persona": {
+      "label": "员工端",
+      "me": "我的档案",
+      "peer": "同事"
+    },
+    "nav": [
+      "graph",
+      "assistant",
+      "messages",
+      "org",
+      "profile",
+      "collab",
+      "who-can-help"
+    ],
+    "labels": {
+      "graph": "组织关系图谱",
+      "assistant": "AI 助手",
+      "messages": "站内消息",
+      "org": "组织架构",
+      "profile": "我的档案",
+      "collab": "项目协作网络",
+      "who-can-help": "谁能帮我"
+    },
+    "capabilities": [
+      "组织影响力排序",
+      "协作社群发现",
+      "流失风险预警",
+      "项目协作网络",
+      "汇报线健康度"
+    ]
+  },
+  "views": [
+    {
+      "key": "orgGraph",
+      "label": "组织关系图",
+      "kind": "graph",
+      "entry": "employee",
+      "fields": []
+    },
+    {
+      "key": "talentProfile",
+      "label": "人才画像",
+      "kind": "profile",
+      "entry": "employee",
+      "fields": [
+        "engagementScore",
+        "stabilityScore",
+        "networkScore"
+      ]
+    },
+    {
+      "key": "orgTimeline",
+      "label": "人事事件流",
+      "kind": "timeline",
+      "entry": "employee",
+      "fields": []
+    }
+  ],
+  "privacy": {
+    "piiAttributes": [],
+    "mask": "none",
+    "crossSceneSharing": false
+  },
+  "limits": {
+    "maxNodesPerScene": 200000,
+    "eventRetentionDays": 365,
+    "queryMaxDepth": 4
+  },
+  "extensions": {
+    "bilateralMatching": {
+      "enabled": false,
+      "note": "岗位与人岗匹配可用双向候选，待接入"
+    },
+    "trustPropagation": {
+      "enabled": false,
+      "note": "协作网络可跑信誉传播，暂未启用"
+    },
+    "spatioTemporalAnomaly": {
+      "enabled": true,
+      "note": "工位与考勤时空异常可判"
+    },
+    "multiTenant": {
+      "enabled": false,
+      "note": "租户由部署时的目录层级区分，文件内不出现租户字段"
+    },
+    "pluggablePositionSource": {
+      "enabled": false,
+      "note": "企业场景不接入位置源，开关与其余场景保持同一结构"
+    }
+  }
+}

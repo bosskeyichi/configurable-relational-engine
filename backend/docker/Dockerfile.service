@@ -1,0 +1,51 @@
+# T4a 后端服务统一多阶段构建（api-gateway / auth-service / user-service 共用）
+# 用法：docker build -f backend/docker/Dockerfile.service --build-arg MODULE=auth-service -t campus/auth-service:1.0.0 .
+# 构建上下文必须是仓库根目录（需要 backend/ 下的聚合 POM）。
+ARG REGISTRY_MIRROR=docker.m.daocloud.io
+
+FROM ${REGISTRY_MIRROR}/library/maven:3.9-eclipse-temurin-17 AS build
+ARG MODULE
+WORKDIR /workspace
+ENV MAVEN_OPTS="-Dfile.encoding=UTF-8"
+
+# 阿里云 Maven 镜像：不配这个，依赖会从 repo.maven.apache.org 拉，实测 1.5-4 KB/s，
+# 9 个服务加起来要一个多小时。settings.xml 与 pom-backend.xml 同目录便于 COPY。
+COPY backend/settings.xml /workspace/backend/
+
+# 先只拷 POM，利用层缓存
+COPY backend/pom-backend.xml /workspace/backend/
+COPY backend/campus-common/pom.xml /workspace/backend/campus-common/
+COPY backend/campus-common-web/pom.xml /workspace/backend/campus-common-web/
+COPY backend/api-gateway/pom.xml /workspace/backend/api-gateway/
+COPY backend/auth-service/pom.xml /workspace/backend/auth-service/
+COPY backend/user-service/pom.xml /workspace/backend/user-service/
+# --mount=type=cache 把 Maven 本地仓库（/root/.m2）挂成 BuildKit 的持久缓存。
+# 没有它时，每个服务的镜像层各自下载一遍完整依赖树（实测单服务 3-5 分钟、
+# 九个服务合计近半小时）；有了它，第二个服务起直接命中宿主缓存，只下增量。
+# 缓存不进入镜像层，所以不影响产物大小与可复现性。
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s backend/settings.xml -f backend/pom-backend.xml -DskipTests -q dependency:go-offline || true
+
+COPY backend /workspace/backend
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s backend/settings.xml -f backend/pom-backend.xml -DskipTests -pl ${MODULE} -am install \
+    && cp /workspace/backend/${MODULE}/target/${MODULE}-1.0.0.jar /workspace/app.jar
+
+FROM ${REGISTRY_MIRROR}/library/eclipse-temurin:17-jre-jammy
+LABEL maintainer="campus-talent-platform / T4a backend"
+ENV TZ=Asia/Shanghai \
+    JAVA_TOOL_OPTIONS="-Xms128m -Xmx320m -Duser.timezone=Asia/Shanghai -Dfile.encoding=UTF-8"
+# 不设 SPRING_PROFILES_ACTIVE=docker：仓库里没有任何 application-docker.yml，
+# 强制切到这个 profile 会让 Spring 找不到配置文件并报错退出
+# （实测表现是启动即失败，日志里只有一行 LoggingFailureAnalysisReporter）。
+# 用默认 application.yml 即可：数据库/Redis/Kafka 地址都由环境变量注入。
+WORKDIR /app
+
+# healthcheck 需要 curl
+RUN apt-get update && apt-get install -y --no-install-recommends curl tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /workspace/app.jar /app/app.jar
+
+EXPOSE 8080 8081 8082
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_TOOL_OPTIONS -jar /app/app.jar"]

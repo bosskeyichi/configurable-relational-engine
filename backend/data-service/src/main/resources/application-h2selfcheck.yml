@@ -1,0 +1,77 @@
+server:
+  port: 8083
+
+# 本地自检 profile：无 Nacos 时用真实 PostgreSQL 验证接口契约与 SQL 正确性
+# §103 任务2：从 H2(MODE=MySQL) 换成 PostgreSQL，测试库与部署库同引擎
+spring:
+  application:
+    name: data-service
+  config:
+    import: ""
+  autoconfigure:
+    exclude:
+      # 自检档不装 Nacos：config 侧不再连 9848 拉远程配置，discovery 侧不再拉 gRPC 长连接。
+      # 只写 enabled=false 不够——NacosServiceAutoConfiguration 与 bootstrap 配置仍会建 gRPC 客户端，
+      # 9848 的 Connection refused 会被 remote.worker 每 5s 重试一次，正是 §103 任务4 要消除的噪音。
+      # 类名取自两个 starter jar 的 META-INF/spring/...AutoConfiguration.imports；写错会在启动时报
+      # "could not be excluded because they are not auto-configuration classes"，不会被静默忽略。
+      - com.alibaba.cloud.nacos.NacosConfigAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosConfigEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosDiscoveryEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.registry.NacosServiceRegistryAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryHeartBeatConfiguration
+      - com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.configclient.NacosConfigServerAutoConfiguration
+      - com.alibaba.cloud.nacos.loadbalancer.LoadBalancerNacosAutoConfiguration
+      - com.alibaba.cloud.nacos.NacosServiceAutoConfiguration
+  cloud:
+    # 只关 nacos.discovery 不够：@EnableDiscoveryClient 仍会拉起 NacosDiscoveryClient 并每 5s 重连，
+    # 自检时把 spring.cloud.discovery 整体关掉，避免日志被连接拒绝刷屏、/actuator/health 变 500
+    discovery:
+      enabled: false
+    nacos:
+      discovery:
+        enabled: false
+        register-enabled: false
+      config:
+        enabled: false
+  datasource:
+    # 自检表建在独立 schema（默认 selfcheck）里，与 T1 的业务表（public）互不干扰
+    url: ${PG_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_data}?currentSchema=${PG_SCHEMA:selfcheck}}
+    driver-class-name: org.postgresql.Driver
+    username: ${PG_USER:postgres}
+    password: ${PG_PASSWORD:}
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/pg-schema-data.sql
+      data-locations: classpath:db/pg-data-data.sql
+      # 显式声明 UTF-8 是脚本约定，不依赖客户端默认编码
+      encoding: UTF-8
+
+# Nacos 健康指示器在无 Nacos 时会把 /actuator/health 拉成 500，自检时关掉
+management:
+  health:
+    nacos:
+      enabled: false
+    discovery:
+      enabled: false
+
+campus:
+  # JWT 密钥：与其他服务同源读取。
+  # 缺了这段，JwtProperties 的 secret 为空 → JwtTokenProvider 拒绝启动
+  # （IdentityHeaderFilter 依赖它做身份透传），表现为 Tomcat context 启动失败。
+  # data-service 早先没这段配置，是真实的配置缺失，不是环境问题。
+  jwt:
+    secret: ${JWT_SECRET:}
+    access-token-ttl-seconds: 7200
+    refresh-token-ttl-seconds: 604800
+  lake:
+    trigger:
+      enabled: false
+
+logging:
+  level:
+    com.campus: INFO

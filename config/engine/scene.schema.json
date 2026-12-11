@@ -1,0 +1,806 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://relation-engine.local/schema/scene.schema.json",
+  "title": "关系智能引擎 · 场景配置",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scene",
+    "entityTypes",
+    "relationTypes",
+    "eventTypes",
+    "attributes",
+    "metrics",
+    "views"
+  ],
+  "properties": {
+    "scene": {
+      "$ref": "#/$defs/scene"
+    },
+    "entityTypes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/entityType"
+      }
+    },
+    "relationTypes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/relationType"
+      }
+    },
+    "eventTypes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/eventType"
+      }
+    },
+    "attributes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/attribute"
+      }
+    },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/metric"
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    },
+    "compose": {
+      "$ref": "#/$defs/compose"
+    },
+    "terminology": {
+      "type": "object",
+      "description": "单层 key -> 中文名；故意做窄，不支持嵌套与格式化",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "ui": {
+      "$ref": "#/$defs/ui"
+    },
+    "views": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/view"
+      }
+    },
+    "privacy": {
+      "$ref": "#/$defs/privacy"
+    },
+    "limits": {
+      "$ref": "#/$defs/limits"
+    },
+    "extensions": {
+      "$ref": "#/$defs/extensions"
+    },
+    "compatibility": {
+      "$ref": "#/$defs/compatibility"
+    }
+  },
+  "$defs": {
+    "compatibility": {
+      "type": "object",
+      "description": "场景包版本化注册：schemaVersion 声明包结构版本，matrix 声明可热切换的来源版本。热切换前做双向兼容校验，不兼容则拒绝并给出清单。",
+      "additionalProperties": false,
+      "required": ["schemaVersion"],
+      "properties": {
+        "schemaVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "matrix": {
+          "type": "array",
+          "description": "允许从这些 schemaVersion 热切换到本包；空数组表示只接受同版本，跨版本需重启",
+          "items": { "type": "string" }
+        },
+        "note": { "type": "string" }
+      }
+    },
+    "compose": {
+      "type": "object",
+      "description": "叠加其他场景包的能力。被叠加包的实体/关系/事件/规则并入本场景，本包的显式定义优先。",
+      "additionalProperties": false,
+      "required": ["include"],
+      "properties": {
+        "include": {
+          "type": "array",
+          "description": "被叠加的场景包 id，按数组顺序合并；后合并的不能覆盖先合并的同类 key",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "require": {
+          "type": "array",
+          "description": "叠加后必须存在的事件 key；缺失即配置校验失败，避免「以为叠上了其实没有」",
+          "items": { "type": "string" }
+        },
+        "note": { "type": "string" }
+      }
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.-]{1,31}$"
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^\\$\\.[A-Za-z][A-Za-z0-9_.]*$"
+    },
+    "jsonPathMap": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/path"
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "version",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{2,31}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "active",
+            "archived"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "locale": {
+          "type": "string"
+        }
+      }
+    },
+    "entityType": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "label",
+        "graphLabel",
+        "idPrefix",
+        "businessKey"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "graphLabel": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z]{1,31}$"
+        },
+        "idPrefix": {
+          "type": "string",
+          "pattern": "^[A-Z]{1,3}$"
+        },
+        "businessKey": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        }
+      }
+    },
+    "relationType": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "label",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{1,31}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/key"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/key"
+              }
+            }
+          ]
+        },
+        "to": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/key"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/key"
+              }
+            }
+          ]
+        },
+        "directed": {
+          "type": "boolean"
+        },
+        "temporal": {
+          "type": "boolean"
+        },
+        "fromRoleField": {
+          "type": "string",
+          "description": "起点候选多于一个时，用载荷里哪个字段说明起点属于哪类实体"
+        },
+        "toRoleField": {
+          "type": "string",
+          "description": "终点候选多于一个时，用载荷里哪个字段说明终点属于哪类实体"
+        },
+        "cardinality": {
+          "enum": [
+            "one",
+            "many"
+          ]
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        }
+      }
+    },
+    "payloadField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/key"
+        },
+        "type": {
+          "enum": [
+            "string",
+            "number",
+            "integer",
+            "boolean",
+            "timestamp",
+            "enum"
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "effect": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/relationEffect"
+        },
+        {
+          "$ref": "#/$defs/attributeEffect"
+        },
+        {
+          "$ref": "#/$defs/metricEffect"
+        }
+      ]
+    },
+    "relationEffect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "relation",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "relation.upsert",
+            "relation.close"
+          ]
+        },
+        "relation": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{1,31}$"
+        },
+        "from": {
+          "$ref": "#/$defs/path"
+        },
+        "to": {
+          "$ref": "#/$defs/path"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/path"
+        },
+        "validTo": {
+          "$ref": "#/$defs/path"
+        },
+        "properties": {
+          "$ref": "#/$defs/jsonPathMap"
+        }
+      }
+    },
+    "attributeEffect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "entity",
+        "instance",
+        "key",
+        "value"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "attribute.set",
+            "attribute.delta"
+          ]
+        },
+        "entity": {
+          "$ref": "#/$defs/key"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "value": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/path"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "observedAt": {
+          "$ref": "#/$defs/path"
+        },
+        "instance": {
+          "$ref": "#/$defs/path"
+        }
+      }
+    },
+    "metricEffect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "metric",
+        "entity",
+        "instance",
+        "value"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "metric.observe"
+          ]
+        },
+        "metric": {
+          "$ref": "#/$defs/key"
+        },
+        "entity": {
+          "$ref": "#/$defs/key"
+        },
+        "value": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/path"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "observedAt": {
+          "$ref": "#/$defs/path"
+        },
+        "instance": {
+          "$ref": "#/$defs/path"
+        }
+      }
+    },
+    "eventType": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "label",
+        "timeField",
+        "idempotencyKey",
+        "effects"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{2,39}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeField": {
+          "$ref": "#/$defs/path"
+        },
+        "idempotencyKey": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "payload": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/payloadField"
+          }
+        },
+        "effects": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/effect"
+          }
+        }
+      }
+    },
+    "attribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "label",
+        "valueType",
+        "aggregation",
+        "owner"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "valueType": {
+          "enum": [
+            "string",
+            "number",
+            "integer",
+            "boolean",
+            "timestamp",
+            "enum"
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "aggregation": {
+          "enum": [
+            "last",
+            "sum",
+            "avg",
+            "max",
+            "min",
+            "count"
+          ]
+        },
+        "owner": {
+          "$ref": "#/$defs/key"
+        },
+        "pii": {
+          "type": "boolean"
+        },
+        "retentionDays": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "label",
+        "kind",
+        "inputs",
+        "expression"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "count",
+            "ratio",
+            "weighted",
+            "expression"
+          ]
+        },
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        },
+        "expression": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "window": {
+          "type": "string"
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "label",
+        "kind",
+        "inputs",
+        "expression",
+        "severity"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "threshold",
+            "score"
+          ]
+        },
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        },
+        "expression": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "cooldownHours": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "description": "场景的界面声明：决定左侧菜单显示哪些页、这些页在这个场景下叫什么。不声明时前端按校园默认渲染。",
+      "additionalProperties": false,
+      "properties": {
+        "persona": {
+          "type": "object",
+          "description": "普通用户视角在行业里的叫法。学生端/员工端/医护端不是同一个概念，不能统一叫「学生」。",
+          "additionalProperties": false,
+          "properties": {
+            "label": { "type": "string" },
+            "me": { "type": "string" },
+            "peer": { "type": "string" }
+          }
+        },
+        "nav": {
+          "type": "array",
+          "description": "这个场景启用哪些页面。用页面 key 而不是路由路径：路径会随前端重构变化，页面语义不变。未列出的页面在该场景下隐藏。",
+          "items": { "type": "string" }
+        },
+        "labels": {
+          "type": "object",
+          "description": "页面的场景化标题。key 是页面 key，value 是该场景下显示的标题。",
+          "additionalProperties": { "type": "string" }
+        },
+        "capabilities": {
+          "type": "array",
+          "description": "这个业务域能回答的业务问题清单：行业方案页据此展示「本场景能力」。缺省时前端按问题卡口径兜底。",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "label",
+        "kind",
+        "entry"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "graph",
+            "profile",
+            "timeline",
+            "list",
+            "map"
+          ]
+        },
+        "entry": {
+          "$ref": "#/$defs/key"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "layer": {
+          "type": "string"
+        }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "piiAttributes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        },
+        "mask": {
+          "enum": [
+            "mask",
+            "hash",
+            "aggregate",
+            "none"
+          ]
+        },
+        "crossSceneSharing": {
+          "type": "boolean"
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxNodesPerScene": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "eventRetentionDays": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "queryMaxDepth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bilateralMatching": {
+          "$ref": "#/$defs/extensionSwitch"
+        },
+        "trustPropagation": {
+          "$ref": "#/$defs/extensionSwitch"
+        },
+        "spatioTemporalAnomaly": {
+          "$ref": "#/$defs/extensionSwitch"
+        },
+        "multiTenant": {
+          "$ref": "#/$defs/extensionSwitch"
+        },
+        "pluggablePositionSource": {
+          "$ref": "#/$defs/extensionSwitch"
+        }
+      }
+    },
+    "extensionSwitch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    }
+  }
+}

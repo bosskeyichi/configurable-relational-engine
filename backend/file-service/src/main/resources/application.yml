@@ -1,0 +1,75 @@
+server:
+  port: 8088
+  shutdown: graceful
+
+spring:
+  application:
+    name: file-service
+  servlet:
+    multipart:
+      # 阈值略高于业务上限：让超限文件先落到临时区再被业务校验拒绝，
+      # 否则容器的 MaxUploadSizeExceededException 会先抛，错误码对不上契约的 40008。
+      max-file-size: 12MB
+      max-request-size: 14MB
+  datasource:
+    # PostgreSQL 18（§103 任务1）
+    url: ${DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_file}}
+    username: ${DB_USER:${PG_USER:postgres}}
+    password: ${DB_PASSWORD:${PG_PASSWORD:}}
+    driver-class-name: ${DB_DRIVER:org.postgresql.Driver}
+  sql:
+    init:
+      mode: ${SQL_INIT_MODE:always}
+      schema-locations: classpath:schema-file.sql
+      continue-on-error: true
+
+campus:
+  # 鉴权密钥：IdentityHeaderFilter 依赖 JwtTokenProvider，缺这段会在启动时抛
+  # "campus.jwt.secret 未配置" 并无限重启。与 auth/user/api-gateway 同源同值。
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: ${JWT_ISSUER:campus-auth}
+  file:
+    max-file-size: 10485760
+    user-quota: 209715200
+    image-max-edge: 1920
+    thumbnail-size: 200
+    url-expire-seconds: 3600
+    url-expire-max-seconds: 86400
+    allowed-extensions:
+      - jpg
+      - jpeg
+      - png
+      - webp
+      - pdf
+      - doc
+      - docx
+      - xls
+      - xlsx
+    referer-check-enabled: ${FILE_REFERER_CHECK:false}
+    referer-hosts: []
+    watermark-text: ${FILE_WATERMARK:}
+    storage:
+      # 无 MinIO 环境时置 false 走本地磁盘；凭据缺失时也会自动降级（见 StorageConfig）
+      enabled: ${MINIO_ENABLED:true}
+      endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
+      # 凭据只从环境变量读，仓库内不出现真实值
+      access-key: ${MINIO_ACCESS_KEY:}
+      secret-key: ${MINIO_SECRET_KEY:}
+      bucket: ${MINIO_BUCKET:campus-file}
+      region: ${MINIO_REGION:us-east-1}
+      local-dir: ${FILE_LOCAL_DIR:./data/file-store}
+      public-base-url: ${FILE_PUBLIC_BASE:}
+
+logging:
+  level:
+    com.campus.file: INFO
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never

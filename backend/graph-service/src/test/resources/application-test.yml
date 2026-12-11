@@ -1,0 +1,35 @@
+server:
+  port: 0
+
+spring:
+  datasource:
+    # 端到端冒烟测试用内存库；schema 由 schema-graph.sql 自动建
+    url: jdbc:h2:mem:graph_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-graph.sql
+  kafka:
+    bootstrap-servers: localhost:19092
+
+graph:
+  # 不连 Neo4j，用内存图存储，保证 CI / 无依赖环境也能验证全部接口
+  store: memory
+  sync:
+    enabled: false
+    max-edges-per-message: 200
+    # 测试专用值，只对 @ActiveProfiles("test") 生效；主配置不留默认值（见 application.yml 注释）
+    internal-token: test-internal-token
+  algo:
+    engine: local
+    wcc-enabled: true
+  schedule:
+    enabled: false
+
+logging:
+  level:
+    root: WARN
+    com.campus.graph: INFO

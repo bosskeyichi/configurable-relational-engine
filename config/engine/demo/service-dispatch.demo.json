@@ -1,0 +1,434 @@
+{
+  "sceneId": "service-dispatch",
+  "dataAsOf": "2026-11-25T20:00:00+08:00",
+  "seed": 20260201,
+  "note": "演示数据，覆盖发布、接单、完成、取消、评价五条链路各一条，另留一条待接单任务供匹配演示",
+  "entities": [
+    {
+      "type": "requester",
+      "id": "RQ1001",
+      "attributes": {
+        "publishCount": 12,
+        "avgRatingGiven": 4.6,
+        "cancelCount": 1
+      }
+    },
+    {
+      "type": "requester",
+      "id": "RQ1002",
+      "attributes": {
+        "publishCount": 3,
+        "avgRatingGiven": 4.1,
+        "cancelCount": 2
+      }
+    },
+    {
+      "type": "worker",
+      "id": "WK2001",
+      "attributes": {
+        "acceptCount": 48,
+        "finishCount": 45,
+        "ratingScore": 4.72
+      }
+    },
+    {
+      "type": "worker",
+      "id": "WK2002",
+      "attributes": {
+        "acceptCount": 6,
+        "finishCount": 2,
+        "ratingScore": 3.2
+      }
+    },
+    {
+      "type": "worker",
+      "id": "WK2003",
+      "attributes": {
+        "acceptCount": 21,
+        "finishCount": 20,
+        "ratingScore": 4.35
+      }
+    },
+    {
+      "type": "task",
+      "id": "TK3001",
+      "attributes": {
+        "budget": 68,
+        "distanceKm": 2.4,
+        "urgeLevel": 2,
+        "status": "completed",
+        "lng": 116.397,
+        "lat": 39.908,
+        "costSeconds": 2700,
+        "stars": 5,
+        "punctual": 5,
+        "attitude": 4
+      }
+    },
+    {
+      "type": "task",
+      "id": "TK3002",
+      "attributes": {
+        "budget": 45,
+        "distanceKm": 1.1,
+        "urgeLevel": 1,
+        "status": "accepted",
+        "lng": 116.404,
+        "lat": 39.913
+      }
+    },
+    {
+      "type": "task",
+      "id": "TK3003",
+      "attributes": {
+        "budget": 120,
+        "distanceKm": 5.8,
+        "urgeLevel": 3,
+        "status": "cancelled",
+        "lng": 116.372,
+        "lat": 39.921
+      }
+    },
+    {
+      "type": "task",
+      "id": "TK3004",
+      "attributes": {
+        "budget": 55,
+        "distanceKm": 1.8,
+        "urgeLevel": 3,
+        "status": "published",
+        "lng": 116.3995,
+        "lat": 39.9072
+      }
+    },
+    {
+      "type": "skill",
+      "id": "SK_APPLIANCE",
+      "attributes": {
+        "demandIndex": 0.82
+      }
+    },
+    {
+      "type": "skill",
+      "id": "SK_PET",
+      "attributes": {
+        "demandIndex": 0.47
+      }
+    },
+    {
+      "type": "area",
+      "id": "AR_CBD",
+      "attributes": {
+        "supplyGap": -0.62,
+        "centerLng": 116.4012,
+        "centerLat": 39.9099
+      }
+    },
+    {
+      "type": "area",
+      "id": "AR_SUBURB",
+      "attributes": {
+        "supplyGap": 0.18,
+        "centerLng": 116.3871,
+        "centerLat": 39.9168
+      }
+    }
+  ],
+  "relations": [
+    {
+      "type": "PUBLISHES",
+      "from": {
+        "type": "requester",
+        "id": "RQ1001"
+      },
+      "to": {
+        "type": "task",
+        "id": "TK3001"
+      },
+      "validFrom": "2026-11-25T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "PUBLISHES",
+      "from": {
+        "type": "requester",
+        "id": "RQ1002"
+      },
+      "to": {
+        "type": "task",
+        "id": "TK3002"
+      },
+      "validFrom": "2026-11-25T10:20:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "PUBLISHES",
+      "from": {
+        "type": "requester",
+        "id": "RQ1001"
+      },
+      "to": {
+        "type": "task",
+        "id": "TK3003"
+      },
+      "validFrom": "2026-11-24T15:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "ACCEPTS",
+      "from": {
+        "type": "worker",
+        "id": "WK2001"
+      },
+      "to": {
+        "type": "task",
+        "id": "TK3001"
+      },
+      "validFrom": "2026-11-25T09:06:00+08:00",
+      "validTo": "2026-11-25T09:51:00+08:00",
+      "properties": {
+        "acceptAt": "2026-11-25T09:06:00+08:00",
+        "quotePrice": 65
+      }
+    },
+    {
+      "type": "ACCEPTS",
+      "from": {
+        "type": "worker",
+        "id": "WK2003"
+      },
+      "to": {
+        "type": "task",
+        "id": "TK3002"
+      },
+      "validFrom": "2026-11-25T10:24:00+08:00",
+      "properties": {
+        "acceptAt": "2026-11-25T10:24:00+08:00",
+        "quotePrice": 45
+      }
+    },
+    {
+      "type": "REQUIRES",
+      "from": {
+        "type": "task",
+        "id": "TK3001"
+      },
+      "to": {
+        "type": "skill",
+        "id": "SK_APPLIANCE"
+      },
+      "properties": {}
+    },
+    {
+      "type": "REQUIRES",
+      "from": {
+        "type": "task",
+        "id": "TK3002"
+      },
+      "to": {
+        "type": "skill",
+        "id": "SK_PET"
+      },
+      "properties": {}
+    },
+    {
+      "type": "HAS_SKILL",
+      "from": {
+        "type": "worker",
+        "id": "WK2001"
+      },
+      "to": {
+        "type": "skill",
+        "id": "SK_APPLIANCE"
+      },
+      "properties": {
+        "level": 4
+      }
+    },
+    {
+      "type": "HAS_SKILL",
+      "from": {
+        "type": "worker",
+        "id": "WK2003"
+      },
+      "to": {
+        "type": "skill",
+        "id": "SK_PET"
+      },
+      "properties": {
+        "level": 3
+      }
+    },
+    {
+      "type": "SERVES",
+      "from": {
+        "type": "worker",
+        "id": "WK2001"
+      },
+      "to": {
+        "type": "area",
+        "id": "AR_CBD"
+      },
+      "validFrom": "2026-10-01T00:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "SERVES",
+      "from": {
+        "type": "worker",
+        "id": "WK2002"
+      },
+      "to": {
+        "type": "area",
+        "id": "AR_SUBURB"
+      },
+      "validFrom": "2026-11-20T00:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "LOCATED_AT",
+      "from": {
+        "type": "task",
+        "id": "TK3001"
+      },
+      "to": {
+        "type": "area",
+        "id": "AR_CBD"
+      },
+      "properties": {}
+    },
+    {
+      "type": "REVIEWS",
+      "from": {
+        "type": "requester",
+        "id": "RQ1001"
+      },
+      "to": {
+        "type": "task",
+        "id": "TK3001"
+      },
+      "validFrom": "2026-11-25T09:55:00+08:00",
+      "properties": {
+        "stars": 5,
+        "punctual": 5,
+        "attitude": 4
+      }
+    },
+    {
+      "type": "REQUIRES",
+      "from": {
+        "type": "task",
+        "id": "TK3004"
+      },
+      "to": {
+        "type": "skill",
+        "id": "SK_PET"
+      },
+      "properties": {}
+    },
+    {
+      "type": "LOCATED_AT",
+      "from": {
+        "type": "task",
+        "id": "TK3004"
+      },
+      "to": {
+        "type": "area",
+        "id": "AR_CBD"
+      },
+      "properties": {}
+    },
+    {
+      "type": "HAS_SKILL",
+      "from": {
+        "type": "worker",
+        "id": "WK2002"
+      },
+      "to": {
+        "type": "skill",
+        "id": "SK_PET"
+      },
+      "properties": {
+        "level": 2
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "TASK_PUBLISHED",
+      "payload": {
+        "taskId": "TK3001",
+        "title": "家电维修上门",
+        "description": "委托人发布空调不制冷的家电维修任务，预算 68 元，工作区域为核心商务区。",
+        "requesterId": "RQ1001",
+        "skillCode": "SK_APPLIANCE",
+        "budget": 68,
+        "areaCode": "AR_CBD",
+        "lng": 116.397,
+        "lat": 39.908,
+        "status": "published",
+        "occurredAt": "2026-11-25T09:00:00+08:00"
+      }
+    },
+    {
+      "type": "TASK_ACCEPTED",
+      "payload": {
+        "taskId": "TK3001",
+        "workerId": "WK2001",
+        "quotePrice": 65,
+        "status": "accepted",
+        "occurredAt": "2026-11-25T09:06:00+08:00"
+      }
+    },
+    {
+      "type": "TASK_COMPLETED",
+      "payload": {
+        "taskId": "TK3001",
+        "workerId": "WK2001",
+        "costSeconds": 2700,
+        "finishedAt": "2026-11-25T09:51:00+08:00",
+        "status": "completed",
+        "occurredAt": "2026-11-25T09:51:00+08:00"
+      }
+    },
+    {
+      "type": "TASK_CANCELLED",
+      "payload": {
+        "taskId": "TK3003",
+        "requesterId": "RQ1001",
+        "reason": "timeout",
+        "status": "cancelled",
+        "occurredAt": "2026-11-24T16:10:00+08:00"
+      }
+    },
+    {
+      "type": "REVIEW_SUBMITTED",
+      "payload": {
+        "taskId": "TK3001",
+        "reviewerRole": "requester",
+        "reviewerId": "RQ1001",
+        "workerId": "WK2001",
+        "stars": 5,
+        "punctual": 5,
+        "attitude": 4,
+        "occurredAt": "2026-11-25T09:55:00+08:00"
+      }
+    },
+    {
+      "type": "TASK_PUBLISHED",
+      "payload": {
+        "taskId": "TK3004",
+        "title": "宠物看护代办",
+        "description": "委托人发布宠物临时看护任务，预算 55 元，要求在核心商务区内就近服务。",
+        "requesterId": "RQ1001",
+        "skillCode": "SK_PET",
+        "budget": 55,
+        "areaCode": "AR_CBD",
+        "lng": 116.3995,
+        "lat": 39.9072,
+        "status": "published",
+        "occurredAt": "2026-11-25T11:30:00+08:00"
+      }
+    }
+  ]
+}

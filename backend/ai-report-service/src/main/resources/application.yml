@@ -1,0 +1,60 @@
+server:
+  # 8088 已被 file-service 占用，报告服务用 8090
+  port: 8090
+  shutdown: graceful
+
+spring:
+  application:
+    name: ai-report-service
+  # 报告服务需要读 campus_ai 的画像宽表与报告留痕；与 ai-service 同一个库，
+  # 但只做 SELECT + 写自己的报告记录表。
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_ai}}
+    username: ${DB_USER:${PG_USER:postgres}}
+    password: ${DB_PASSWORD:${PG_PASSWORD:}}
+    driver-class-name: ${DB_DRIVER:org.postgresql.Driver}
+
+campus:
+  # 鉴权密钥：引入 campus-common-web 后自动配置会建 JwtTokenProvider，
+  # 缺这段启动即失败。
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: ${JWT_ISSUER:campus-auth}
+  ai:
+    # 画像视图 v_student_portrait 建在 campus_ai（views-demo.sql 在那里执行），
+    # 不是业务库 campus_data —— 实测 campus_data 里没有这个视图，
+    # 指过去会报 BadSqlGrammarException（relation does not exist）。
+    # 连接语义仍是只读（连接级 readOnly，写入会被数据库拒绝）。
+    readonly-datasource:
+      url: ${READONLY_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/campus_ai}
+      username: ${READONLY_DB_USER:${PG_USER:postgres}}
+      password: ${READONLY_DB_PASSWORD:${PG_PASSWORD:}}
+      driver-class-name: ${READONLY_DB_DRIVER:org.postgresql.Driver}
+    report:
+      pool-size: 6
+      readonly-pool-size: 4
+    # 只连本地 Ollama（ADR-03）。报告是长文本生成，超时给得比问答宽松。
+    base-url: ${OLLAMA_URL:http://127.0.0.1:11434}
+    primary-model: ${AI_PRIMARY:qwen2.5:7b}
+    fallback-model: ${AI_FALLBACK:qwen3:4b}
+    # 报告要生成数百字，30 秒常常不够；与问答分开配置正是拆分的目的之一
+    timeout-seconds: ${AI_REPORT_TIMEOUT:60}
+    # 报告是重任务：并发压到 1，避免同时生成几份把 Ollama 拖死
+    concurrency-limit: ${AI_REPORT_CONCURRENCY:1}
+    queue-limit: ${AI_REPORT_QUEUE:3}
+    health-check-seconds: 60
+    fallback-enabled: ${AI_FALLBACK_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  level:
+    com.campus.ai: INFO

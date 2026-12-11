@@ -1,0 +1,83 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: user-service
+  # Nacos 不在主配置：spring.config.import 由 ConfigData 阶段直接建 gRPC 客户端，
+  # spring.autoconfigure.exclude 拦不住。统一放 application-full.yml，只有
+  # --spring.profiles.active=full 才加载；local/lite/h2selfcheck 不发起任何 Nacos 连接。
+  datasource:
+    # PostgreSQL 18（§103 任务1）。凭证只从环境变量读，默认值不含任何密码
+    url: ${USER_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_user}}
+    username: ${PG_USER:postgres}
+    password: ${PG_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:127.0.0.1:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: 1
+      # Kafka 不可用时 send() 默认阻塞 60s，会拖垮行为埋点接口；压到 2s 快速失败
+      properties:
+        spring.json.add.type.headers: false
+        max.block.ms: 2000
+        delivery.timeout.ms: 5000
+        request.timeout.ms: 2000
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+campus:
+  jwt:
+    # 无默认值：密钥缺失时启动即失败，而不是用一个仓库里公开的串静默跑起来。
+    # 必须通过 JWT_SECRET 环境变量或 Nacos 配置 campus.jwt.secret 提供（≥32 字节）。
+    secret: ${JWT_SECRET:}
+  portrait:
+    weights:
+      version: v1
+      potential:
+        score: 0.40
+        borrow: 0.20
+        courseBreadth: 0.20
+        club: 0.10
+        honor: 0.10
+      activity:
+        login: 0.30
+        consume: 0.25
+        borrow: 0.25
+        libGate: 0.20
+      thresholds:
+        veryHigh: 0.8
+        high: 0.6
+        medium: 0.4
+        low: 0.2
+
+feign:
+  client:
+    config:
+      default:
+        connect-timeout: 2000
+        read-timeout: 5000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+logging:
+  level:
+    com.campus: INFO

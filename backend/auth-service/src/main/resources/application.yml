@@ -1,0 +1,75 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: auth-service
+  # Nacos 不在主配置：spring.config.import 由 ConfigData 阶段直接建 gRPC 客户端，
+  # spring.autoconfigure.exclude 拦不住。统一放 application-full.yml，只有
+  # --spring.profiles.active=full 才加载；local/lite/h2selfcheck 不发起任何 Nacos 连接。
+  datasource:
+    # PostgreSQL 18（§103 任务1）。凭证只从环境变量读，默认值不含任何密码
+    url: ${AUTH_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_auth}}
+    username: ${PG_USER:postgres}
+    password: ${PG_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:127.0.0.1:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: 1
+      # Kafka 不可用时 send() 默认阻塞 60s，会拖垮接口；压到 2s 快速失败（README RISK-KAFKA-01）
+      properties:
+        spring.json.add.type.headers: false
+        max.block.ms: 2000
+        delivery.timeout.ms: 5000
+        request.timeout.ms: 2000
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+campus:
+  jwt:
+    # 无默认值：密钥缺失时启动即失败，而不是用一个仓库里公开的串静默跑起来。
+    # 必须通过 JWT_SECRET 环境变量或 Nacos 配置 campus.jwt.secret 提供（≥32 字节）。
+    secret: ${JWT_SECRET:}
+    access-token-ttl-seconds: 7200
+    refresh-token-ttl-seconds: 604800
+    issuer: campus-auth
+  login:
+    max-failures: 5
+    lock-minutes: 15
+  auth:
+    device:
+      # 同一账号允许同时在线的设备数；超出时挤下最久未活跃的那台。
+      # 0 表示不限制——把它设成 0 是运维显式选择，不是漏配的兜底。
+      max-sessions: ${AUTH_DEVICE_MAX_SESSIONS:5}
+      # 单会话顶替：新登录顶掉该账号全部旧设备，剩余只有刚登录的一台。
+      # 默认 true（默认顶替），由评审确认「希望默认就顶替」。
+      # 升级影响：默认从 false 改 true 后，升级瞬间已登录的多台设备会在该账号下一次
+      # 登录时被顶掉——这是真实行为变更，见 deploy/部署文档.md「升级前须知」。
+      # 需要并存语义的部署显式设 AUTH_DEVICE_SINGLE_SESSION=false。
+      # 注意：默认开启意味着 max-sessions 默认失效——顶替总把设备数压到 1，上限永远触不到。
+      single-session: ${AUTH_DEVICE_SINGLE_SESSION:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+logging:
+  level:
+    com.campus: INFO

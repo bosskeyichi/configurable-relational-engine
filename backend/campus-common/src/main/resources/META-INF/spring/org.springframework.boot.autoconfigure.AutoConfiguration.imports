@@ -1,0 +1,2 @@
+com.campus.common.jwt.JwtAutoConfiguration
+com.campus.common.mybatis.MybatisPlusAutoConfiguration

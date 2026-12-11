@@ -1,0 +1,124 @@
+server:
+  port: 8087
+  shutdown: graceful
+  # WebSocket 握手是长连接，Tomcat 默认 60s 空闲超时会把连接掐掉
+  tomcat:
+    connection-timeout: 60s
+
+spring:
+  application:
+    name: notification-service
+  jackson:
+    default-property-inclusion: non_null
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+  datasource:
+    url: ${NOTIFY_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_notify}}
+    username: ${NOTIFY_DB_USER:${PG_USER:postgres}}
+    password: ${NOTIFY_DB_PASSWORD:${PG_PASSWORD:}}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 2
+      connection-timeout: 5000
+  sql:
+    init:
+      # 默认 always：schema-notify.sql 全部是 CREATE TABLE IF NOT EXISTS，
+      # 重复执行无副作用。设成 never 时表永远建不出来——notify 连的是
+      # campus_notify 库，而 02-schema-postgres.sql 在 campus_auth 上执行，
+      # 那边一张 notify 表都没有，接口一律报 relation "notice_message" does not exist。
+      mode: ${NOTIFY_DB_INIT:always}
+      schema-locations: classpath:schema-notify.sql
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2000
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    consumer:
+      group-id: notification-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: "*"
+        spring.json.value.default.type: java.util.LinkedHashMap
+    listener:
+      ack-mode: record
+      concurrency: 1
+
+# 鉴权密钥的通用段。本服务用 notify.jwt.* 做 WS 握手校验，
+# 但 campus-common-web 的自动配置会另建一个 JwtTokenProvider 读 campus.jwt.secret，
+# 缺这段则启动即失败。两处指向同一个 JWT_SECRET。
+campus:
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: ${JWT_ISSUER:campus-auth}
+  notify:
+    # 账号目录只读连接（campus_auth.sys_user）。好友搜索要跨库查账号，
+    # PostgreSQL 做不到跨库 JOIN，开一条只读连接是最小代价的做法。
+    auth-datasource:
+      url: ${AUTH_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/campus_auth}
+      username: ${AUTH_DB_USER:${PG_USER:postgres}}
+      password: ${AUTH_DB_PASSWORD:${PG_PASSWORD:}}
+      driver-class-name: ${AUTH_DB_DRIVER:org.postgresql.Driver}
+      pool-size: 3
+
+notify:
+  ws:
+    max-connections: 200
+    heartbeat-timeout-ms: 60000
+    reaper-interval-ms: 10000
+    max-text-message-bytes: 8192
+    # 允许的 WebSocket 来源，只从环境变量注入（逗号分隔的完整 Origin，支持 Ant 通配如 https://*.example.com）。
+    # 不再写死 localhost：写死会让局域网/虚拟机/域名部署时"页面能开、实时通知连不上"，
+    # 且这种失败在日志里只表现为握手 403，很难看出根因是配置。
+    # 未设置时为空清单，浏览器握手一律拒绝并在日志里点名 NOTIFY_WS_ALLOWED_ORIGINS。
+    allowed-origins: ${NOTIFY_WS_ALLOWED_ORIGINS:}
+  jwt:
+    # 无默认值：密钥缺失时启动即可发现，而不是用一个默认密钥悄悄跑起来
+    secret: ${NOTIFY_JWT_SECRET:}
+    issuer: ${NOTIFY_JWT_ISSUER:campus-auth}
+  send:
+    internal-token: ${NOTIFY_INTERNAL_TOKEN:}
+    email-enabled: ${NOTIFY_EMAIL_ENABLED:false}
+  unread:
+    key-prefix: "notify:unread:"
+    cache-ttl-seconds: 604800
+  # 场景配置（第十六轮 t33）：模板标题里的术语从场景配置取，模板自带标题作为兜底。
+  # 不配地址时不报错，标题用兜底值并在 termsOf 里标 source=fallback。
+  scene:
+    graph-base-url: ${GRAPH_BASE_URL:http://127.0.0.1:8084}
+    cache-seconds: ${SCENE_CACHE_SECONDS:30}
+  nacos:
+    server-addr: ${NACOS_ADDR:}
+    data-id: ${NACOS_NOTIFY_DATA_ID:campus-notify-templates.yml}
+    group: ${NACOS_GROUP:DEFAULT_GROUP}
+  kafka:
+    enabled: ${NOTIFY_KAFKA_ENABLED:false}
+    group: notification-service
+    topic-ws-push: campus.ws.push
+    topic-notice-send: campus.notice.send
+    topic-warning-event: campus.warning.event
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.campus.notify: INFO
+    org.springframework.web.socket: WARN

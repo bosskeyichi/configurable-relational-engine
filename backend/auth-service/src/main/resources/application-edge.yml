@@ -1,0 +1,109 @@
+# 边缘档（edge）—— 4G 内存机器的完整链路形态
+#
+# 与 h2selfcheck 档的差别：h2selfcheck 面向"本机自检能不能起"，
+# edge 面向"一台 4G 机器上跑完整链路"。两者的数据库都是真实 PG，区别在资源参数与降级策略。
+#
+# 不用 SQLite 的理由见 docs/第十六轮边缘档报告.md §3（DDL 用了 IDENTITY/JSONB/ON CONFLICT/
+# pgvector 算子，换库要重写 schema 与 DAO，收益远小于风险）。
+# Redis 仍是强依赖（TokenStore/LoginAttemptGuard/DeviceSessionStore 构造器注入 StringRedisTemplate），
+# 但 edge 档把连接池压到 2、超时收到 500ms，Redis 不可用时降级而不是启动失败。
+server:
+  port: 8081
+
+spring:
+  application:
+    name: auth-service
+  config:
+    # 空串关闭远程配置导入。与 h2selfcheck 档写法一致（那一档实测能正常启动）。
+    # 注意：改这个文件后必须重新打包，jar 里没有 application-edge.yml 时
+    # --spring.profiles.active=edge 会静默回落到 application.yml，
+    # 于是报的错看起来是"配置没生效"，实际是配置文件根本没进包。
+    import: ""
+  autoconfigure:
+    exclude:
+      - com.alibaba.cloud.nacos.NacosConfigAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosConfigEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosDiscoveryEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.registry.NacosServiceRegistryAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryHeartBeatConfiguration
+      - com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.configclient.NacosConfigServerAutoConfiguration
+      - com.alibaba.cloud.nacos.loadbalancer.LoadBalancerNacosAutoConfiguration
+      - com.alibaba.cloud.nacos.NacosServiceAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+  datasource:
+    # 用独立库 campus_auth_edge，不是独立 schema。
+    # 【为什么不用 currentSchema】实测踩过：PG 里 schema 不存在时，
+    # spring.sql.init 的建表语句会报「创建中没有选择模式」（CREATE 时没有默认 schema），
+    # 服务直接启动失败。schema 得先手工建，等于给"一键启动"加了一道手工前置。
+    # 独立库则不同：库由 deploy/db/01-init-postgres.sql 建好，连接进去默认就是 public，
+    # 建表不需要任何额外准备。
+    # 库名默认 campus_auth_edge，缺失时由 scripts/edge-up.sh 自动创建。
+    url: ${PG_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_auth_edge}}
+    driver-class-name: org.postgresql.Driver
+    username: ${PG_USER:postgres}
+    password: ${PG_PASSWORD:}
+    hikari:
+      # 单用户演示：2 个连接足够。PG 每连接约 5-10MB，池子开大是纯浪费
+      maximum-pool-size: 2
+      minimum-idle: 1
+      connection-timeout: 3000
+      # 空闲连接 60 秒回收：边缘设备长时间没人用时不占着 PG 连接
+      idle-timeout: 60000
+      max-lifetime: 600000
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+      schema-locations: classpath:db/pg-schema-auth.sql
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 500ms
+      # 边缘档不配连接池：lettuce 默认共享连接，单用户场景够用
+      lettuce:
+        pool:
+          max-active: 4
+          max-idle: 2
+          min-idle: 0
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:127.0.0.1:9092}
+
+campus:
+  jwt:
+    # 无默认值：密钥缺失时启动即可发现，而不是用一个公开的默认值悄悄跑起来
+    secret: ${JWT_SECRET:}
+  auth:
+    device:
+      # 边缘档设备数上限收到 3：单机演示不会同时有 5 台设备，收小能少占一点 Redis
+      max-sessions: ${AUTH_DEVICE_MAX_SESSIONS:3}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    # Redis 探针关掉：边缘档允许 Redis 缺失（令牌黑名单降级为内存，设备会话列表返回空），
+    # 开着的话 Redis 一断 health 就 DOWN，编排层会把可用服务判成不可用。
+    redis:
+      enabled: false
+
+logging:
+  level:
+    com.campus.auth: INFO
+    org.springframework.kafka: WARN
+    com.alibaba.nacos: ERROR
+    com.zaxxer.hikari: WARN

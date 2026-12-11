@@ -1,0 +1,124 @@
+server:
+  port: 8086
+  shutdown: graceful
+
+spring:
+  application:
+    name: ai-service
+  # 主库：campus_ai（审计日志读写）。PostgreSQL 18（§103 任务1）
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_ai}}
+    username: ${DB_USER:${PG_USER:postgres}}
+    password: ${DB_PASSWORD:${PG_PASSWORD:}}
+    driver-class-name: ${DB_DRIVER:org.postgresql.Driver}
+  sql:
+    init:
+      mode: ${SQL_INIT_MODE:always}
+      # 两个脚本都要跑：
+      #   schema-ai.sql  —— 本服务自己的表（portrait_report / moderate_log 等）
+      #   views-demo.sql —— 8 个 NL2SQL 白名单只读视图（v_student_portrait 等）
+      # 之前只列了 schema-ai.sql，视图从来没建过，AI 生成的 SQL 一执行就报
+      # relation "v_student_portrait" does not exist，表现是「AI 一直重复同一个
+      # 查询、最后降级为未作答」——看起来像模型能力问题，实际是视图缺失。
+      schema-locations: classpath:schema-ai.sql,classpath:views-demo.sql
+      continue-on-error: true
+
+campus:
+  # 鉴权密钥：引入 campus-common-web 后自动配置会建 JwtTokenProvider，
+  # 缺这段启动即失败（与 file/data 同一原因）。
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: ${JWT_ISSUER:campus-auth}
+  ai:
+    # ADR-03：只连本地 Ollama，禁止外部 API
+    #
+    # 【模型名以本机 ollama list 实输出为准，不要照抄 ADR-03 文档里的完整量化 tag】
+    # 本机实测存在：qwen2.5:7b（裸名，主模型）、qwen3:4b（降级模型）、
+    #              qwen3:0.6b、qwen3-embedding:0.6b、qwen3-vl:2b/4b-instruct
+    # 文档 ADR-03 的 qwen2.5:7b-instruct-q4_K_M / qwen2.5:3b-instruct-q4_K_M 是量化标签规范写法，
+    # 但本机 Ollama 未按该 tag 注册，直接用会 HTTP 404 → 60001（qa 报的 D-02 Blocker 根因）。
+    # 若后续 ollama pull 到带 tag 的版本，用环境变量覆盖即可，无需改代码。
+    base-url: ${OLLAMA_URL:http://127.0.0.1:11434}
+    primary-model: ${AI_PRIMARY:qwen2.5:7b}
+    fallback-model: ${AI_FALLBACK:qwen3:4b}
+    # 本机 Ollama 跑 qwen3-vl:2b 实测单次推理约 37 秒（含模型加载会更久），
+    # 原来 30 秒必然超时，表现为「AI 助手：服务暂时不可用」。
+    # 提到 90 秒：2B 模型在 CPU 上生成 100 字左右需要这个量级，
+    # 前端另有 30 秒提示与降级，不会让用户干等。
+    timeout-seconds: 90
+    concurrency-limit: 2
+    queue-limit: 10
+    health-check-seconds: 60
+    fallback-enabled: ${AI_FALLBACK_ENABLED:true}
+    sql-timeout-ms: 10000
+    sql-max-rows: 1000
+    sql-default-rows: 200
+    # L2 白名单：9 个只读视图（docs/架构设计.md §7.3 的 8 个 + 学生-社团关联视图）
+    # v_club_member_detail 是 t69 新增：原 8 视图无法回答「每个社团有多少学生加入」，
+    # 因为 v_club_stats.member_count 是聚合值、v_student_portrait 无 club 列、两者无可 JOIN 键。
+    sql-whitelist-views:
+      - v_student_portrait
+      - v_course_popularity
+      - v_club_stats
+      - v_dept_stats
+      - v_warning_stats
+      - v_consume_daily
+      - v_borrow_category
+      - v_score_stats
+      - v_club_member_detail
+      # 企业/医院场景的 AI 维度视图：校园学生宽表（dept_name=院系）不能回答
+      # 「各部门员工人数 / 各科室患者分布」——那会返回「院系2」这种借来的维度。
+      - v_employee_profile
+      - v_dept_employee_stats
+      - v_project_stats
+      - v_patient_profile
+      - v_dept_patient_stats
+      - v_doctor_profile
+    # ADR-13 静态敏感词（STATIC_WORDS 引擎）
+    sensitive-words:
+      - 辱骂
+      - 傻逼
+      - 滚蛋
+      - 去死
+      - 垃圾学校
+      - 代考
+      - 论文代写
+      - 刷单
+      - 私域引流
+      - 加微信领
+    # 场景词汇表来源（第九轮候选10 的 GET /api/graph/scene/model）。
+    # 留空 = 本档不接图服务：提示词回落内置基线并在响应里标 degraded，不影响其它能力。
+    # 直连 graph-service 端口；走网关要多一跳，且该接口是登录即可，没必要。
+    graph-base-url: ${GRAPH_BASE_URL:http://127.0.0.1:8084}
+    # 图向量库（campus_graph）。graph_node_embedding 建在 campus_graph 里
+    # （deploy/db/02-schema-postgres.sql 的 campus_graph 段），与 campus_ai.evidence_unit 不同库。
+    # 不配时回落到主库连接——那会让写 graph_node_embedding 报"关系不存在"，
+    # 所以双库模式下必须显式给。
+    graph-datasource:
+      url: ${GRAPH_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${GRAPH_DB:campus_graph}}
+      username: ${GRAPH_DB_USER:${PG_USER:postgres}}
+      password: ${GRAPH_DB_PASSWORD:${PG_PASSWORD:}}
+      driver-class-name: ${GRAPH_DB_DRIVER:org.postgresql.Driver}
+    # L4 只读数据源（生产：仅 SELECT on 8 视图的账号）
+    readonly-datasource:
+      # 只读账号：生产上只 GRANT SELECT ON 8 个白名单视图（deploy/db/03-views-postgres.sql）
+      # 默认库从 campus_readonly 改为 campus_data：后者是真实 ODS 明细（20000 学生 / 300 社团 /
+      # 80000 条成员关系），前者只有 2 学生 / 2 社团的演示数据，且其 member_count（320/210）
+      # 无法由库内数据推出。视图建在 campus_data（deploy/db/11-views-campus-data.sql）。
+      url: ${READONLY_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_data}}
+      username: ${READONLY_DB_USER:${PG_READONLY_USER:${PG_USER:postgres}}}
+      password: ${READONLY_DB_PASSWORD:${PG_READONLY_PASSWORD:${PG_PASSWORD:}}}
+      driver-class-name: ${READONLY_DB_DRIVER:org.postgresql.Driver}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.campus.ai: INFO

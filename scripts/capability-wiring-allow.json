@@ -1,0 +1,233 @@
+{
+  "$comment": "能力接线审计的例外清单（scripts/check-capability-wiring.mjs）。kind=endpoint 用后端完整路径做键。category 只有两个合法值：internal=设计上不经过前端/脚本调用（必须写理由），gap=确实是缺口（审计照实报出，退出码 3，不阻断）。清单过期会被判 FAIL，所以接上线的条目必须从这里删掉。 注意：含路径参数（如 /tenants/{tenantId}/quota）的端点按静态前缀匹配，可能被更短的同类路径吸收，清单里应显式登记最长的静态前缀。",
+  "items": [
+    {
+      "kind": "endpoint",
+      "id": "/api/realtime/dev/simulate",
+      "category": "internal",
+      "reason": "开发期数据模拟接口，仅本地联调手动 curl 使用，不对前端暴露。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/realtime/dev/rank-seed",
+      "category": "internal",
+      "reason": "排行榜种子数据注入，qa 灌数据时手工调用，不接前端。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/realtime/dev/libgate-seed",
+      "category": "internal",
+      "reason": "图书馆闸机种子数据注入，同属联调工具接口。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/notify/internal/stats",
+      "category": "internal",
+      "reason": "内部调用统计，供服务间排查，不走前端。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/files/raw/**",
+      "category": "internal",
+      "reason": "文件原始流下载，由浏览器直接取 url，前端不拼该路径。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/files/status",
+      "category": "internal",
+      "reason": "文件服务自检端点，供健康检查使用。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/data/ods/counts",
+      "category": "internal",
+      "reason": "ODS 行数核对，写数据时用 curl 核对，不接页面。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/data/ods/students",
+      "category": "internal",
+      "reason": "ODS 学生明细抽样核对，同上。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/data/ods/consume",
+      "category": "internal",
+      "reason": "ODS 消费明细抽样核对，同上。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/data/portrait/readiness/{bizDate}",
+      "category": "internal",
+      "reason": "画像就绪度探查，qa 灌数前后核对用。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/admin/permissions",
+      "category": "internal",
+      "reason": "权限点清单查询，由 auth-service 内部与运维脚本消费，页面走 /auth/permissions。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/graph/admin/reset-failed",
+      "category": "internal",
+      "reason": "失败事件重放运维入口，需 X-Internal-Token。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/graph/admin/backfill-observed-at",
+      "category": "internal",
+      "reason": "observedAt 回填运维入口，一次性数据修复用。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/graph/scene/rollback",
+      "category": "internal",
+      "reason": "场景回滚是运维动作，同属切换脚本链路。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/realtime/trajectory/rerun",
+      "category": "internal",
+      "reason": "轨迹重算运维入口，由运维脚本触发。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/graph/scene/verify",
+      "category": "gap",
+      "reason": "场景配置校验接口（I-2 新增），后端与测试已用，前端未接。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/graph/algo/wcc",
+      "category": "gap",
+      "reason": "连通分量算法入口，同上。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/graph/admin/tenants/overview",
+      "category": "internal",
+      "reason": "跨租户运营看板，只认内部令牌、业务 ADMIN 也拒，运维用 curl 查看，前端不接。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/ai/agent/tools",
+      "category": "internal",
+      "reason": "Agent 工具清单，供调试与运维查看可用工具集，前端不直接调。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/ai/agent",
+      "category": "internal",
+      "reason": "Agent 编排入口，本轮仅脚本与运维用 curl 验证，前端闭环未做。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/ai/temporal-qa",
+      "category": "gap",
+      "reason": "时序问答能力入口，后端四态已通（ANSWERED/EMPTY/CLARIFIED/DEGRADED），前端对话页尚未接入。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/ai/vector/inspect",
+      "category": "internal",
+      "reason": "向量回填自检，运维核对维度与条数用，前端不接。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/ai/vector/run",
+      "category": "internal",
+      "reason": "向量回填触发，运维手动执行，前端不接。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/ai/vector/eval-set",
+      "category": "internal",
+      "reason": "召回评测集导出，供离线评估，前端不接。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/auth/devices",
+      "category": "gap",
+      "reason": "多设备会话列表，后端已实现并测过，前端账号设置页尚未接入。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/auth/devices/{deviceId}",
+      "category": "gap",
+      "reason": "撤销单台设备会话，同上，前端未接。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/realtime/risk/{studentId}",
+      "category": "gap",
+      "reason": "学生风险预测，后端已实现，前端风险卡片尚未接入。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/data/dict/tables",
+      "category": "gap",
+      "reason": "数据字典只供 ai-service 注入提示词用，契约 §3.6 明确不面向页面；dataApi.dict 保留为前向入口，前端没有消费场景。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/auth/register",
+      "category": "gap",
+      "reason": "学生自助注册页未做，账号由管理员在用户管理里创建；authApi.register 保留为前向入口。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/users/me",
+      "category": "gap",
+      "reason": "PUT 本人资料（签名需过内容审核）前端未接：档案页目前只读，签名编辑要与审核回执一起做才有意义。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/users/behavior",
+      "category": "gap",
+      "reason": "行为埋点缺少统一采集入口，逐页手埋会得到一堆口径不一致的事件，先不接。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/users/warnings/{warningId}/follow",
+      "category": "gap",
+      "reason": "与 /api/realtime/warnings/{warningId}/follow 同义，前端统一走 realtimeApi.follow；userApi.followWarning 是重复入口。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/graph/reputation/rank",
+      "category": "gap",
+      "reason": "接单者信誉榜页未做，目前只在供需匹配里按 workerId 单查信誉（reputationOne）。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/realtime/rank/{type}",
+      "category": "gap",
+      "reason": "课程与社团的实时榜前端走 graphApi.courseRank 的离线算法结果，realtimeApi.rank 未接。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/ai/weekly-report",
+      "category": "gap",
+      "reason": "校园活跃度周报只对 ADMIN 开放，管理端周报页未做，aiApi.weeklyReport 保留为前向入口。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/notify/send",
+      "category": "gap",
+      "reason": "通知发送只对 ADMIN 与内部服务开放，前端没有发送表单；通知中心只做读取与已读。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/admin/notify/templates",
+      "category": "gap",
+      "reason": "通知模板管理页未做，模板由运维直接改库；notifyApi.templates 与 updateTemplates 一并保留。"
+    },
+    {
+      "kind": "endpoint",
+      "id": "/api/users/students/archive/count",
+      "category": "internal",
+      "reason": "运维核对档案与图是否同步用；页面不需要它，由 scripts/deploy-up.sh 与人工排障调用。"
+    }
+  ]
+}

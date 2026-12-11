@@ -1,0 +1,24 @@
+{
+  "version": "v1",
+  "potential": {
+    "score": 0.4,
+    "borrow": 0.2,
+    "courseBreadth": 0.2,
+    "club": 0.1,
+    "honor": 0.1
+  },
+  "activity": {
+    "consume": 0.35,
+    "borrow": 0.3,
+    "libGate": 0.2,
+    "club": 0.15
+  },
+  "thresholds": {
+    "veryHigh": 0.8,
+    "high": 0.6,
+    "medium": 0.4,
+    "low": 0.2
+  },
+  "appliedAt": "2026-11-23 02:00:00",
+  "note": "ADR-08/项目负责人裁决Q-D2：潜力=0.40成绩+0.20借阅+0.20选课广度+0.10社团+0.10荣誉；活跃度=0.35消费+0.30借阅+0.20入馆+0.15社团。potential五项之和必须=1.00（PUT校验错误码10001）。权威源=Nacos，sys_config只存镜像。"
+}

@@ -1,0 +1,96 @@
+# 本机 lite 档：不依赖 MySQL / Neo4j / Kafka 就能起 graph-service（第十一轮 G-01 修复）。
+#
+# 为什么要有这个 profile：默认 application.yml 的 datasource 指向 MySQL、graph.store 缺省走
+# Neo4j，本机两样都没有，启动后 /actuator/health 直接 503，日志刷 Connection refused 7687。
+# 之前每次本地联调都要手工拼 5 个启动参数，漏一个就起不来，等于把"能不能演示"押在记忆上。
+#
+# 用法：java -jar graph-service.jar --spring.profiles.active=lite
+# 与 test profile 的差别：test 面向单测（跑完即销毁），lite 面向人工演示（要能灌演示图、跑算法）。
+server:
+  port: 8084
+
+spring:
+  config:
+    import: ""            # 关闭 Nacos 远程配置导入，避免离线环境反复重连
+  autoconfigure:
+    # 两类排除合并成一个列表：同一配置项写两次，后者会覆盖前者。
+    #
+    # ① Nacos：lite 档用内存图存储，不需要注册中心与远程配置。只关 enabled 不够——
+    #   NacosServiceAutoConfiguration 与 bootstrap 配置仍会建 gRPC 客户端，
+    #   9848 的 Connection refused 会被 remote.worker 每 5s 重试（§103 任务4 要消除的噪音）。
+    #   类名取自两个 starter jar 的 META-INF/spring/...AutoConfiguration.imports，写错会在启动时报
+    #   "could not be excluded because they are not auto-configuration classes"，不会被静默忽略。
+    #
+    # ② Neo4j：它的 health indicator 会去连 7687，连不上就把整体 health 判 DOWN，
+    #   /actuator/health 返回 503 —— 服务其实跑得好好的，只是探活被一个不用的依赖拖垮。
+    #   memory 档不创建 Neo4jGraphStore，排除后不影响任何图功能。
+    exclude:
+      - com.alibaba.cloud.nacos.NacosConfigAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosConfigEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosDiscoveryEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.registry.NacosServiceRegistryAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryHeartBeatConfiguration
+      - com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.configclient.NacosConfigServerAutoConfiguration
+      - com.alibaba.cloud.nacos.loadbalancer.LoadBalancerNacosAutoConfiguration
+      - com.alibaba.cloud.nacos.NacosServiceAutoConfiguration
+      - org.springframework.boot.autoconfigure.neo4j.Neo4jAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.neo4j.Neo4jDataAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.neo4j.Neo4jRepositoriesAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+  datasource:
+    # 算法结果/审计落 H2 内存库；MODE=MySQL 保持与生产同方言，SQL 不用分叉
+    url: jdbc:h2:mem:campus_graph;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ''
+    driver-class-name: org.h2.Driver
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+  sql:
+    init:
+      # 默认 application.yml 是 never（生产由 DBA 建表）；lite 档必须建表，否则审计查询全 500
+      mode: always
+      schema-locations: classpath:schema-graph.sql
+      continue-on-error: true
+  kafka:
+    # 本机没有 Kafka：同步监听默认关闭，避免启动时反复重连
+    bootstrap-servers: ${KAFKA_SERVERS:127.0.0.1:9092}
+
+graph:
+  # 内存图存储，不连 Neo4j。灌图走 POST /api/graph/admin/demo，跑算法走 POST /api/graph/algo/pagerank
+  store: memory
+  neo4j:
+    uri: ${NEO4J_URI:bolt://localhost:7687}
+    username: ${NEO4J_USER:neo4j}
+    password: ${NEO4J_PASSWORD:}
+  sync:
+    enabled: false
+  schedule:
+    enabled: false
+  algo:
+    engine: local
+  engine:
+    scene: campus
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.campus.graph: INFO
+    org.springframework.kafka: WARN
+    com.alibaba.nacos: ERROR

@@ -1,0 +1,26 @@
+# data-service 的 full 档：Nacos 集中配置 + 服务发现（微服务标准形态）。
+#
+# 为什么 Nacos 只写在这里，不写 application.yml：
+#   spring.config.import 在 ConfigData 阶段由 NacosConfigDataLocationResolver / NacosConfigDataLoader
+#   处理，这两个类注册在 spring.factories，不属于 auto-configuration，所以
+#   spring.autoconfigure.exclude 对它们无效。只要主配置里还有 optional:nacos:...，
+#   任何 profile（含 h2selfcheck / lite / local）启动时都会建 gRPC 客户端，
+#   并对 9848 端口每 5s 重试一次 Connection refused —— 这正是 §103 任务4 要消除的噪音。
+#   optional 前缀只表示"连不上不报错"，不表示"不去连"。
+#
+# 放到 profile 专属文件后：只有 --spring.profiles.active=full 才加载这段，
+# 其余档完全不加载，启动日志里不会出现任何 Nacos 连接尝试。
+#
+# 用法：java -jar data-service.jar --spring.profiles.active=full
+spring:
+  config:
+    import:
+      - optional:nacos:${spring.application.name}.yml
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+      discovery:
+        namespace: ${NACOS_NAMESPACE:campus}
+      config:
+        namespace: ${NACOS_NAMESPACE:campus}
+        file-extension: yml

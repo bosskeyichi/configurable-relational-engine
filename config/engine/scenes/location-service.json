@@ -1,0 +1,795 @@
+{
+  "scene": {
+    "id": "location-service",
+    "name": "位置服务",
+    "version": "1.0.0",
+    "status": "draft",
+    "summary": "位置上报形成轨迹，围栏进出与派单状态变化写入时序图；位置源可替换",
+    "owner": "architect",
+    "locale": "zh-CN"
+  },
+  "entityTypes": [
+    {
+      "key": "courier",
+      "label": "外勤人员",
+      "graphLabel": "Courier",
+      "idPrefix": "CO",
+      "businessKey": [
+        "courierId"
+      ],
+      "attributes": [
+        "lastFixAt",
+        "speedMps",
+        "onlineMinutes",
+        "lng",
+        "lat",
+        "reportGapSeconds"
+      ]
+    },
+    {
+      "key": "device",
+      "label": "定位设备",
+      "graphLabel": "Device",
+      "idPrefix": "DV",
+      "businessKey": [
+        "deviceId"
+      ],
+      "attributes": [
+        "batteryPct",
+        "fixAccuracyM"
+      ]
+    },
+    {
+      "key": "order",
+      "label": "服务单",
+      "graphLabel": "Order",
+      "idPrefix": "OR",
+      "businessKey": [
+        "orderId"
+      ],
+      "attributes": [
+        "promisedAt",
+        "deliveredAt",
+        "costSeconds",
+        "pathLengthM",
+        "straightDistanceM"
+      ]
+    },
+    {
+      "key": "geofence",
+      "label": "地理围栏",
+      "graphLabel": "Geofence",
+      "idPrefix": "GF",
+      "businessKey": [
+        "fenceCode"
+      ],
+      "attributes": [
+        "radiusM",
+        "centerLng",
+        "centerLat"
+      ]
+    },
+    {
+      "key": "site",
+      "label": "站点",
+      "graphLabel": "Site",
+      "idPrefix": "ST",
+      "businessKey": [
+        "siteCode"
+      ],
+      "attributes": [
+        "capacity"
+      ]
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "WEARS",
+      "label": "携带设备",
+      "from": "courier",
+      "to": "device",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "one",
+      "attributes": []
+    },
+    {
+      "key": "ASSIGNED_TO",
+      "label": "承接服务单",
+      "from": "courier",
+      "to": "order",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "LOCATED_IN",
+      "label": "位于围栏",
+      "from": "courier",
+      "to": "geofence",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": [
+        "enteredAt",
+        "exitedAt"
+      ]
+    },
+    {
+      "key": "COVERS",
+      "label": "覆盖围栏",
+      "from": "site",
+      "to": "geofence",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "DROPS_AT",
+      "label": "送达站点",
+      "from": "order",
+      "to": "site",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "one",
+      "attributes": []
+    }
+  ],
+  "eventTypes": [
+    {
+      "key": "POSITION_REPORT",
+      "label": "位置上报",
+      "timeField": "$.reportedAt",
+      "idempotencyKey": [
+        "$.deviceId",
+        "$.reportedAt"
+      ],
+      "payload": [
+        {
+          "name": "deviceId",
+          "type": "string"
+        },
+        {
+          "name": "courierId",
+          "type": "string"
+        },
+        {
+          "name": "lng",
+          "type": "number"
+        },
+        {
+          "name": "lat",
+          "type": "number"
+        },
+        {
+          "name": "speedMps",
+          "type": "number",
+          "unit": "米每秒"
+        },
+        {
+          "name": "accuracyM",
+          "type": "integer",
+          "unit": "米"
+        },
+        {
+          "name": "reportGapSeconds",
+          "type": "integer",
+          "unit": "秒"
+        },
+        {
+          "name": "batteryPct",
+          "type": "number"
+        },
+        {
+          "name": "reportedAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "attribute.set",
+          "entity": "courier",
+          "instance": "$.courierId",
+          "key": "lastFixAt",
+          "value": "$.reportedAt",
+          "observedAt": "$.reportedAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "courier",
+          "instance": "$.courierId",
+          "key": "speedMps",
+          "value": "$.speedMps",
+          "observedAt": "$.reportedAt"
+        },
+        {
+          "kind": "metric.observe",
+          "metric": "idleMinutes",
+          "entity": "courier",
+          "instance": "$.courierId",
+          "value": "$.speedMps",
+          "observedAt": "$.reportedAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "courier",
+          "instance": "$.courierId",
+          "key": "lng",
+          "value": "$.lng",
+          "observedAt": "$.reportedAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "courier",
+          "instance": "$.courierId",
+          "key": "lat",
+          "value": "$.lat",
+          "observedAt": "$.reportedAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "device",
+          "instance": "$.deviceId",
+          "key": "fixAccuracyM",
+          "value": "$.accuracyM",
+          "observedAt": "$.reportedAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "device",
+          "instance": "$.deviceId",
+          "key": "batteryPct",
+          "value": "$.batteryPct",
+          "observedAt": "$.reportedAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "courier",
+          "instance": "$.courierId",
+          "key": "reportGapSeconds",
+          "value": "$.reportGapSeconds",
+          "observedAt": "$.reportedAt"
+        }
+      ]
+    },
+    {
+      "key": "GEOFENCE_ENTER",
+      "label": "进入围栏",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.courierId",
+        "$.fenceCode",
+        "$.occurredAt"
+      ],
+      "payload": [
+        {
+          "name": "courierId",
+          "type": "string"
+        },
+        {
+          "name": "fenceCode",
+          "type": "string"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "LOCATED_IN",
+          "from": "$.courierId",
+          "to": "$.fenceCode",
+          "validFrom": "$.occurredAt",
+          "properties": {
+            "enteredAt": "$.occurredAt"
+          }
+        }
+      ]
+    },
+    {
+      "key": "GEOFENCE_EXIT",
+      "label": "离开围栏",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.courierId",
+        "$.fenceCode",
+        "$.occurredAt"
+      ],
+      "payload": [
+        {
+          "name": "courierId",
+          "type": "string"
+        },
+        {
+          "name": "fenceCode",
+          "type": "string"
+        },
+        {
+          "name": "dwellSeconds",
+          "type": "integer",
+          "unit": "秒"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.close",
+          "relation": "LOCATED_IN",
+          "from": "$.courierId",
+          "to": "$.fenceCode",
+          "validTo": "$.occurredAt",
+          "properties": {
+            "exitedAt": "$.occurredAt"
+          }
+        }
+      ]
+    },
+    {
+      "key": "ORDER_ASSIGNED",
+      "label": "派单",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.orderId",
+        "$.courierId"
+      ],
+      "payload": [
+        {
+          "name": "orderId",
+          "type": "string"
+        },
+        {
+          "name": "courierId",
+          "type": "string"
+        },
+        {
+          "name": "promisedAt",
+          "type": "timestamp"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "ASSIGNED_TO",
+          "from": "$.courierId",
+          "to": "$.orderId",
+          "validFrom": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "order",
+          "instance": "$.orderId",
+          "key": "promisedAt",
+          "value": "$.promisedAt",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "ORDER_DELIVERED",
+      "label": "送达",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.orderId"
+      ],
+      "payload": [
+        {
+          "name": "orderId",
+          "type": "string"
+        },
+        {
+          "name": "courierId",
+          "type": "string"
+        },
+        {
+          "name": "costSeconds",
+          "type": "integer",
+          "unit": "秒"
+        },
+        {
+          "name": "promisedSeconds",
+          "type": "integer",
+          "unit": "秒"
+        },
+        {
+          "name": "pathLengthM",
+          "type": "number",
+          "unit": "米"
+        },
+        {
+          "name": "straightDistanceM",
+          "type": "number",
+          "unit": "米"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.close",
+          "relation": "ASSIGNED_TO",
+          "from": "$.courierId",
+          "to": "$.orderId",
+          "validTo": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "order",
+          "instance": "$.orderId",
+          "key": "deliveredAt",
+          "value": "$.occurredAt",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "metric.observe",
+          "metric": "avgArriveMin",
+          "entity": "courier",
+          "instance": "$.courierId",
+          "value": "$.costSeconds",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "order",
+          "instance": "$.orderId",
+          "key": "costSeconds",
+          "value": "$.costSeconds",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "order",
+          "instance": "$.orderId",
+          "key": "pathLengthM",
+          "value": "$.pathLengthM",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "order",
+          "instance": "$.orderId",
+          "key": "straightDistanceM",
+          "value": "$.straightDistanceM",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    }
+  ],
+  "attributes": [
+    {
+      "key": "lastFixAt",
+      "label": "最近定位时间",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "courier",
+      "pii": false
+    },
+    {
+      "key": "speedMps",
+      "label": "瞬时速度",
+      "valueType": "number",
+      "unit": "米每秒",
+      "aggregation": "last",
+      "owner": "courier",
+      "pii": false
+    },
+    {
+      "key": "onlineMinutes",
+      "label": "在线时长",
+      "valueType": "integer",
+      "unit": "分钟",
+      "aggregation": "sum",
+      "owner": "courier",
+      "pii": false
+    },
+    {
+      "key": "batteryPct",
+      "label": "设备电量",
+      "valueType": "number",
+      "aggregation": "last",
+      "owner": "device",
+      "pii": false
+    },
+    {
+      "key": "fixAccuracyM",
+      "label": "定位精度",
+      "valueType": "number",
+      "unit": "米",
+      "aggregation": "last",
+      "owner": "device",
+      "pii": false
+    },
+    {
+      "key": "promisedAt",
+      "label": "承诺送达时间",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "order",
+      "pii": false
+    },
+    {
+      "key": "deliveredAt",
+      "label": "实际送达时间",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "order",
+      "pii": false
+    },
+    {
+      "key": "radiusM",
+      "label": "围栏半径",
+      "valueType": "number",
+      "unit": "米",
+      "aggregation": "last",
+      "owner": "geofence",
+      "pii": false
+    },
+    {
+      "key": "capacity",
+      "label": "站点容量",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "site",
+      "pii": false
+    },
+    {
+      "key": "enteredAt",
+      "label": "进入时间",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "courier",
+      "pii": false
+    },
+    {
+      "key": "exitedAt",
+      "label": "离开时间",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "courier",
+      "pii": false
+    },
+    {
+      "key": "costSeconds",
+      "label": "履约耗时",
+      "valueType": "integer",
+      "unit": "秒",
+      "aggregation": "avg",
+      "owner": "order",
+      "pii": false
+    },
+    {
+      "key": "lng",
+      "label": "最近经度",
+      "valueType": "number",
+      "unit": "度",
+      "aggregation": "last",
+      "owner": "courier",
+      "pii": true
+    },
+    {
+      "key": "lat",
+      "label": "最近纬度",
+      "valueType": "number",
+      "unit": "度",
+      "aggregation": "last",
+      "owner": "courier",
+      "pii": true
+    },
+    {
+      "key": "centerLng",
+      "label": "围栏中心经度",
+      "valueType": "number",
+      "unit": "度",
+      "aggregation": "last",
+      "owner": "geofence",
+      "pii": false
+    },
+    {
+      "key": "centerLat",
+      "label": "围栏中心纬度",
+      "valueType": "number",
+      "unit": "度",
+      "aggregation": "last",
+      "owner": "geofence",
+      "pii": false
+    },
+    {
+      "key": "pathLengthM",
+      "label": "行驶里程",
+      "valueType": "number",
+      "unit": "米",
+      "aggregation": "avg",
+      "owner": "order",
+      "pii": false
+    },
+    {
+      "key": "straightDistanceM",
+      "label": "直线距离",
+      "valueType": "number",
+      "unit": "米",
+      "aggregation": "avg",
+      "owner": "order",
+      "pii": false
+    },
+    {
+      "key": "reportGapSeconds",
+      "label": "上报间隔",
+      "valueType": "integer",
+      "unit": "秒",
+      "aggregation": "last",
+      "owner": "courier",
+      "pii": false
+    }
+  ],
+  "metrics": [
+    {
+      "key": "onTimeRate",
+      "label": "准时率",
+      "kind": "ratio",
+      "inputs": [
+        "deliveredAt",
+        "promisedAt"
+      ],
+      "expression": "count(deliveredAt <= promisedAt) / max(count(deliveredAt), 1)",
+      "weight": 0.35
+    },
+    {
+      "key": "avgArriveMin",
+      "label": "平均到达时长",
+      "kind": "expression",
+      "inputs": [
+        "costSeconds"
+      ],
+      "expression": "costSeconds / 60",
+      "weight": 0.25
+    },
+    {
+      "key": "idleMinutes",
+      "label": "静止时长",
+      "kind": "expression",
+      "inputs": [
+        "speedMps",
+        "reportGapSeconds"
+      ],
+      "expression": "sum(if speedMps < 0.5 then reportGapSeconds else 0) / 60",
+      "weight": 0.2
+    },
+    {
+      "key": "detourRatio",
+      "label": "绕行系数",
+      "kind": "ratio",
+      "inputs": [
+        "pathLengthM",
+        "straightDistanceM"
+      ],
+      "expression": "pathLengthM / max(straightDistanceM, 1)",
+      "weight": 0.2
+    }
+  ],
+  "rules": [
+    {
+      "key": "STALE_POSITION",
+      "label": "定位失联",
+      "kind": "threshold",
+      "inputs": [
+        "lastFixAt"
+      ],
+      "expression": "now() - lastFixAt > 300",
+      "severity": "high",
+      "cooldownHours": 1
+    },
+    {
+      "key": "GEOFENCE_BREACH",
+      "label": "围栏外滞留",
+      "kind": "threshold",
+      "inputs": [
+        "enteredAt"
+      ],
+      "expression": "now() - enteredAt > 1800",
+      "severity": "medium",
+      "cooldownHours": 2
+    },
+    {
+      "key": "ROUTE_DEVIATION",
+      "label": "路线偏离",
+      "kind": "score",
+      "inputs": [
+        "detourRatio"
+      ],
+      "expression": "detourRatio > 1.8",
+      "severity": "medium",
+      "cooldownHours": 4
+    },
+    {
+      "key": "LOW_BATTERY",
+      "label": "设备电量低",
+      "kind": "threshold",
+      "inputs": [
+        "batteryPct"
+      ],
+      "expression": "batteryPct < 15",
+      "severity": "low",
+      "cooldownHours": 12
+    }
+  ],
+  "views": [
+    {
+      "key": "liveMap",
+      "label": "实时地图",
+      "kind": "map",
+      "entry": "courier",
+      "fields": [
+        "lastFixAt",
+        "speedMps"
+      ]
+    },
+    {
+      "key": "trackTimeline",
+      "label": "轨迹回放",
+      "kind": "timeline",
+      "entry": "courier",
+      "fields": [
+        "LOCATED_IN",
+        "ASSIGNED_TO"
+      ]
+    },
+    {
+      "key": "orderList",
+      "label": "服务单列表",
+      "kind": "list",
+      "entry": "order",
+      "fields": [
+        "promisedAt",
+        "deliveredAt"
+      ]
+    }
+  ],
+  "privacy": {
+    "piiAttributes": [
+      "lastFixAt",
+      "lng",
+      "lat"
+    ],
+    "mask": "mask",
+    "crossSceneSharing": false
+  },
+  "limits": {
+    "maxNodesPerScene": 500000,
+    "eventRetentionDays": 90,
+    "queryMaxDepth": 3
+  },
+  "extensions": {
+    "bilateralMatching": {
+      "enabled": false,
+      "note": "任务挑人与人挑任务的候选集已由 REQUIRES/HAS_SKILL/SERVES 支撑，双段评分函数待接入"
+    },
+    "trustPropagation": {
+      "enabled": false,
+      "note": "信誉先验向量与时间衰减属于 P3 算法参数化，配置只留开关"
+    },
+    "spatioTemporalAnomaly": {
+      "enabled": false,
+      "note": "停留时长与绕行系数已可计算，异常分类模型未接入"
+    },
+    "multiTenant": {
+      "enabled": false,
+      "note": "租户由部署时的目录层级区分，文件内不出现租户字段"
+    },
+    "pluggablePositionSource": {
+      "enabled": false,
+      "note": "位置源在运行时配置 runtime.json 选择，场景文件不绑定来源"
+    }
+  }
+}

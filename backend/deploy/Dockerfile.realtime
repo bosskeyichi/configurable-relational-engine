@@ -1,0 +1,53 @@
+# realtime-service 运行镜像（T4d）
+# 多阶段：构建阶段用 Maven+JDK17，运行阶段只带 JRE，镜像体积与攻击面最小。
+# 构建上下文是仓库根（compose 里 context: ..），不是 backend/ 目录，
+# 所以每条 COPY 都要带 backend/ 前缀。之前写成裸模块名，构建时报
+# "failed to compute cache key: /realtime-service/src: not found"。
+# 基础镜像走 REGISTRY_MIRROR，与其余 Dockerfile 保持同一套加速约定。
+ARG REGISTRY_MIRROR=docker.m.daocloud.io
+
+FROM ${REGISTRY_MIRROR}/library/maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /build
+# 先拷 POM 以复用依赖层缓存（改代码不必重下依赖）
+# 用 backend/pom.xml（只含 realtime-core/realtime-service/ai-service 三个模块），
+# 不是 pom-backend.xml——那个声明了 6 个业务模块，而本镜像只 COPY 了三块，
+# Maven 会因找不到 api-gateway 等子模块的 pom 直接 ProjectBuildingException。
+COPY backend/settings.xml ./settings.xml
+COPY backend/pom.xml ./pom.xml
+COPY backend/realtime-core/pom.xml realtime-core/
+COPY backend/realtime-service/pom.xml realtime-service/
+COPY backend/ai-service/pom.xml ai-service/
+# 同 Dockerfile.ai：realtime-service 也依赖 campus-common，先 install 公共模块。
+# 同 Dockerfile.ai：pom-backend.xml 声明 6 个模块，缺任何一个 pom 都会
+# "Child module ... does not exist"。这里把 4 个不参与编译的模块 pom 也带上。
+COPY backend/pom-backend.xml ./pom-backend.xml
+COPY backend/campus-common/pom.xml campus-common/pom.xml
+COPY backend/campus-common-web/pom.xml campus-common-web/pom.xml
+COPY backend/api-gateway/pom.xml api-gateway/pom.xml
+COPY backend/auth-service/pom.xml auth-service/pom.xml
+COPY backend/user-service/pom.xml user-service/pom.xml
+COPY backend/data-service/pom.xml data-service/pom.xml
+COPY backend/campus-common/src campus-common/src
+COPY backend/campus-common-web/src campus-common-web/src
+# 先装 parent 再装子模块（同 Dockerfile.ai 的说明）
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s settings.xml -ntp -q -N -f pom-backend.xml install -DskipTests \
+ && mvn -B -s settings.xml -ntp -q -pl campus-common,campus-common-web -f pom-backend.xml install -DskipTests
+RUN mvn -B -s settings.xml -ntp -q -pl realtime-core,realtime-service -am dependency:go-offline || true
+COPY backend/realtime-core/src realtime-core/src
+COPY backend/realtime-service/src realtime-service/src
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s settings.xml -ntp -q -DskipTests -pl realtime-core,realtime-service -am package
+
+FROM ${REGISTRY_MIRROR}/library/eclipse-temurin:17-jre-alpine
+LABEL org.opencontainers.image.title="campus-realtime-service" \
+      org.opencontainers.image.description="实时计算与预警服务 (T4d)：Flink 编排 + 预警判定 + Redis ZSET 排行"
+WORKDIR /app
+# 非 root 运行（安全基线）
+RUN addgroup -S campus && adduser -S campus -G campus
+COPY --from=build /build/realtime-service/target/realtime-service.jar app.jar
+USER campus
+EXPOSE 8085
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75 -Duser.timezone=Asia/Shanghai"
+# 密码/连接串一律由环境变量注入，镜像内不含任何凭据
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

@@ -1,0 +1,661 @@
+{
+  "sceneId": "enterprise",
+  "dataAsOf": "2026-12-01T23:59:59+08:00",
+  "note": "企业项目协作网络标注数据。协作边与项目成员按可核对的结构手工编排：项目 300 五名成员两两相连，项目 301 三名成员里两条内部协作边、两名成员另有跨项目协作边，项目 302 只有一名成员。员工属性由 roster 的入职日与关系边复算，没有复算口径的字段一律不填。本文件替代 enterprise.demo.json 中随机生成的部分，不与之叠加。",
+  "roster": [
+    {
+      "employeeId": "1001",
+      "name": "陈立",
+      "deptCode": "20",
+      "onboardDate": "2023-06-01"
+    },
+    {
+      "employeeId": "1002",
+      "name": "周敏",
+      "deptCode": "20",
+      "onboardDate": "2026-04-01"
+    },
+    {
+      "employeeId": "1003",
+      "name": "李航",
+      "deptCode": "21",
+      "onboardDate": "2021-12-01"
+    },
+    {
+      "employeeId": "1004",
+      "name": "吴倩",
+      "deptCode": "21",
+      "onboardDate": "2026-09-01"
+    },
+    {
+      "employeeId": "1005",
+      "name": "郑楠",
+      "deptCode": "22",
+      "onboardDate": "2024-10-01"
+    },
+    {
+      "employeeId": "1006",
+      "name": "孙倩",
+      "deptCode": "22",
+      "onboardDate": "2025-09-01"
+    },
+    {
+      "employeeId": "1007",
+      "name": "何静",
+      "deptCode": "20",
+      "onboardDate": "2024-03-15"
+    },
+    {
+      "employeeId": "1008",
+      "name": "高翔",
+      "deptCode": "21",
+      "onboardDate": "2026-07-01"
+    }
+  ],
+  "entities": [
+    {
+      "type": "employee",
+      "id": "1001",
+      "name": "陈立",
+      "attributes": {
+        "tenureMonths": 42,
+        "projectCount": 1,
+        "collabCount": 5,
+        "performanceScore": 85.5
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1002",
+      "name": "周敏",
+      "attributes": {
+        "tenureMonths": 8,
+        "projectCount": 1,
+        "collabCount": 4,
+        "performanceScore": 74
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1003",
+      "name": "李航",
+      "attributes": {
+        "tenureMonths": 60,
+        "projectCount": 2,
+        "collabCount": 6,
+        "performanceScore": 93
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1004",
+      "name": "吴倩",
+      "attributes": {
+        "tenureMonths": 3,
+        "projectCount": 1,
+        "collabCount": 4,
+        "performanceScore": 72.8
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1005",
+      "name": "郑楠",
+      "attributes": {
+        "tenureMonths": 26,
+        "projectCount": 1,
+        "collabCount": 5,
+        "performanceScore": 81.5
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1006",
+      "name": "孙倩",
+      "attributes": {
+        "tenureMonths": 15,
+        "projectCount": 1,
+        "collabCount": 2,
+        "performanceScore": 69.8
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1007",
+      "name": "何静",
+      "attributes": {
+        "tenureMonths": 32,
+        "projectCount": 1,
+        "collabCount": 2,
+        "performanceScore": 74
+      }
+    },
+    {
+      "type": "employee",
+      "id": "1008",
+      "name": "高翔",
+      "attributes": {
+        "tenureMonths": 5,
+        "projectCount": 1,
+        "collabCount": 0,
+        "performanceScore": 61.3
+      }
+    },
+    {
+      "type": "department",
+      "id": "20",
+      "name": "研发一部",
+      "attributes": {
+        "headcount": 3,
+        "avgTenure": 27.3
+      }
+    },
+    {
+      "type": "department",
+      "id": "21",
+      "name": "数据平台部",
+      "attributes": {
+        "headcount": 3,
+        "avgTenure": 22.7
+      }
+    },
+    {
+      "type": "department",
+      "id": "22",
+      "name": "客户成功部",
+      "attributes": {
+        "headcount": 2,
+        "avgTenure": 20.5
+      }
+    },
+    {
+      "type": "project",
+      "id": "300",
+      "name": "关系引擎二期",
+      "attributes": {
+        "memberCount": 5
+      }
+    },
+    {
+      "type": "project",
+      "id": "301",
+      "name": "客户数据治理",
+      "attributes": {
+        "memberCount": 3
+      }
+    },
+    {
+      "type": "project",
+      "id": "302",
+      "name": "交付自动化",
+      "attributes": {
+        "memberCount": 1
+      }
+    }
+  ],
+  "relations": [
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "project",
+        "id": "300"
+      },
+      "validFrom": "2023-06-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "to": {
+        "type": "project",
+        "id": "300"
+      },
+      "validFrom": "2026-04-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "project",
+        "id": "300"
+      },
+      "validFrom": "2021-12-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "to": {
+        "type": "project",
+        "id": "300"
+      },
+      "validFrom": "2026-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "to": {
+        "type": "project",
+        "id": "300"
+      },
+      "validFrom": "2024-10-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "project",
+        "id": "301"
+      },
+      "validFrom": "2021-12-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1006"
+      },
+      "to": {
+        "type": "project",
+        "id": "301"
+      },
+      "validFrom": "2025-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1007"
+      },
+      "to": {
+        "type": "project",
+        "id": "301"
+      },
+      "validFrom": "2024-03-15T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WORKS_ON",
+      "from": {
+        "type": "employee",
+        "id": "1008"
+      },
+      "to": {
+        "type": "project",
+        "id": "302"
+      },
+      "validFrom": "2026-07-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "department",
+        "id": "20"
+      },
+      "validFrom": "2023-06-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "to": {
+        "type": "department",
+        "id": "20"
+      },
+      "validFrom": "2026-04-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "department",
+        "id": "21"
+      },
+      "validFrom": "2021-12-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "to": {
+        "type": "department",
+        "id": "21"
+      },
+      "validFrom": "2026-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "to": {
+        "type": "department",
+        "id": "22"
+      },
+      "validFrom": "2024-10-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1006"
+      },
+      "to": {
+        "type": "department",
+        "id": "22"
+      },
+      "validFrom": "2025-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1007"
+      },
+      "to": {
+        "type": "department",
+        "id": "20"
+      },
+      "validFrom": "2024-03-15T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "MEMBER_OF",
+      "from": {
+        "type": "employee",
+        "id": "1008"
+      },
+      "to": {
+        "type": "department",
+        "id": "21"
+      },
+      "validFrom": "2026-07-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "validFrom": "2026-04-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "validFrom": "2023-06-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "validFrom": "2026-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "validFrom": "2024-10-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "validFrom": "2026-04-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "validFrom": "2026-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1002"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "validFrom": "2026-04-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "validFrom": "2026-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "validFrom": "2024-10-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1004"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "validFrom": "2026-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1006"
+      },
+      "validFrom": "2025-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1003"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1007"
+      },
+      "validFrom": "2024-03-15T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1001"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1006"
+      },
+      "validFrom": "2025-09-01T09:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "COLLABORATES",
+      "from": {
+        "type": "employee",
+        "id": "1005"
+      },
+      "to": {
+        "type": "employee",
+        "id": "1007"
+      },
+      "validFrom": "2024-10-01T09:00:00+08:00",
+      "properties": {}
+    }
+  ],
+  "expectations": {
+    "employeeCount": 8,
+    "projectCount": 3,
+    "collabEdgeCount": 14,
+    "crossProjectCollabEdgeCount": 2,
+    "crossProjectMembers": [
+      "1001",
+      "1005",
+      "1006",
+      "1007"
+    ],
+    "projects": [
+      {
+        "id": "300",
+        "memberCount": 5,
+        "internalCollabEdges": 10,
+        "density": 1
+      },
+      {
+        "id": "301",
+        "memberCount": 3,
+        "internalCollabEdges": 2,
+        "density": 0.6666666666666666
+      },
+      {
+        "id": "302",
+        "memberCount": 1,
+        "internalCollabEdges": 0,
+        "density": null
+      }
+    ],
+    "singleMemberProject": {
+      "id": "302",
+      "density": null,
+      "pageText": "—"
+    }
+  },
+  "scoreRule": "performanceScore = min(100, round(60 + 3 * collabCount + 0.25 * tenureMonths, 1))",
+  "provenance": {
+    "computed": {
+      "employee.tenureMonths": "roster.onboardDate 到 dataAsOf 的整月数，不足一月向下取整",
+      "employee.projectCount": "该员工 WORKS_ON 边数",
+      "employee.collabCount": "该员工在 COLLABORATES 上的去重邻居数",
+      "employee.performanceScore": "按 scoreRule 由 collabCount 与 tenureMonths 复算",
+      "department.headcount": "MEMBER_OF 指向该部门的员工数",
+      "department.avgTenure": "该部门成员 tenureMonths 的算术平均，保留一位小数",
+      "project.memberCount": "WORKS_ON 指向该项目的员工数",
+      "relation.validFrom": "WORKS_ON 与 MEMBER_OF 取员工入职日；COLLABORATES 取双方入职日中较晚的一天，统一 09:00+08:00"
+    },
+    "omitted": {
+      "employee.overtimeHours": "加班时长在图里没有可复算来源，填了就是编数",
+      "project.durationDays": "同上",
+      "project.completionRate": "同上",
+      "project.overBudget": "同上",
+      "department.budgetUtilization": "同上",
+      "role 与 office 实体": "level、roleHeadcount、capacity、seatUsage 都推不出来，整类不填",
+      "COLLABORATES.weight": "协作强度没有可复算口径，页面按未记录展示",
+      "seed": "本文件手工编排，不是随机生成，没有随机种子"
+    }
+  }
+}

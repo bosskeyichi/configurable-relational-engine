@@ -1,0 +1,335 @@
+{
+  "sceneId": "location-service",
+  "dataAsOf": "2026-11-25T20:30:00+08:00",
+  "seed": 20260301,
+  "note": "演示数据，位置为北京城区示意坐标；位置源由运行时配置选择，此文件不绑定来源",
+  "entities": [
+    {
+      "type": "courier",
+      "id": "CO5001",
+      "attributes": {
+        "lastFixAt": "2026-11-25T20:29:40+08:00",
+        "speedMps": 6.2,
+        "onlineMinutes": 312,
+        "lng": 116.4021,
+        "lat": 39.9102,
+        "reportGapSeconds": 20
+      }
+    },
+    {
+      "type": "courier",
+      "id": "CO5002",
+      "attributes": {
+        "lastFixAt": "2026-11-25T20:12:05+08:00",
+        "speedMps": 0.2,
+        "onlineMinutes": 188,
+        "lng": 116.3877,
+        "lat": 39.9165,
+        "reportGapSeconds": 300
+      }
+    },
+    {
+      "type": "courier",
+      "id": "CO5003",
+      "attributes": {
+        "lastFixAt": "2026-11-25T20:29:55+08:00",
+        "speedMps": 11.4,
+        "onlineMinutes": 96,
+        "lng": 116.4155,
+        "lat": 39.9032,
+        "reportGapSeconds": 15
+      }
+    },
+    {
+      "type": "device",
+      "id": "DV7001",
+      "attributes": {
+        "batteryPct": 82,
+        "fixAccuracyM": 8
+      }
+    },
+    {
+      "type": "device",
+      "id": "DV7002",
+      "attributes": {
+        "batteryPct": 11,
+        "fixAccuracyM": 35
+      }
+    },
+    {
+      "type": "device",
+      "id": "DV7003",
+      "attributes": {
+        "batteryPct": 64,
+        "fixAccuracyM": 12
+      }
+    },
+    {
+      "type": "order",
+      "id": "OR8001",
+      "attributes": {
+        "promisedAt": "2026-11-25T20:40:00+08:00",
+        "deliveredAt": "2026-11-25T20:36:20+08:00",
+        "costSeconds": 1520,
+        "pathLengthM": 4300,
+        "straightDistanceM": 2400
+      }
+    },
+    {
+      "type": "order",
+      "id": "OR8002",
+      "attributes": {
+        "promisedAt": "2026-11-25T20:20:00+08:00",
+        "deliveredAt": "2026-11-25T20:31:40+08:00",
+        "costSeconds": 1900,
+        "pathLengthM": 8100,
+        "straightDistanceM": 2600
+      }
+    },
+    {
+      "type": "order",
+      "id": "OR8003",
+      "attributes": {
+        "promisedAt": "2026-11-25T21:00:00+08:00",
+        "costSeconds": 0,
+        "pathLengthM": 0,
+        "straightDistanceM": 0
+      }
+    },
+    {
+      "type": "geofence",
+      "id": "GF_CBD_A",
+      "attributes": {
+        "radiusM": 600,
+        "centerLng": 116.4012,
+        "centerLat": 39.9099
+      }
+    },
+    {
+      "type": "geofence",
+      "id": "GF_SUBURB_B",
+      "attributes": {
+        "radiusM": 1200,
+        "centerLng": 116.3871,
+        "centerLat": 39.9168
+      }
+    },
+    {
+      "type": "site",
+      "id": "ST_NORTH",
+      "attributes": {
+        "capacity": 120
+      }
+    },
+    {
+      "type": "site",
+      "id": "ST_EAST",
+      "attributes": {
+        "capacity": 80
+      }
+    }
+  ],
+  "relations": [
+    {
+      "type": "WEARS",
+      "from": {
+        "type": "courier",
+        "id": "CO5001"
+      },
+      "to": {
+        "type": "device",
+        "id": "DV7001"
+      },
+      "validFrom": "2026-11-25T08:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WEARS",
+      "from": {
+        "type": "courier",
+        "id": "CO5002"
+      },
+      "to": {
+        "type": "device",
+        "id": "DV7002"
+      },
+      "validFrom": "2026-11-25T08:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "WEARS",
+      "from": {
+        "type": "courier",
+        "id": "CO5003"
+      },
+      "to": {
+        "type": "device",
+        "id": "DV7003"
+      },
+      "validFrom": "2026-11-25T08:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "ASSIGNED_TO",
+      "from": {
+        "type": "courier",
+        "id": "CO5001"
+      },
+      "to": {
+        "type": "order",
+        "id": "OR8001"
+      },
+      "validFrom": "2026-11-25T20:10:00+08:00",
+      "validTo": "2026-11-25T20:36:20+08:00",
+      "properties": {}
+    },
+    {
+      "type": "ASSIGNED_TO",
+      "from": {
+        "type": "courier",
+        "id": "CO5002"
+      },
+      "to": {
+        "type": "order",
+        "id": "OR8002"
+      },
+      "validFrom": "2026-11-25T20:00:00+08:00",
+      "validTo": "2026-11-25T20:31:40+08:00",
+      "properties": {}
+    },
+    {
+      "type": "LOCATED_IN",
+      "from": {
+        "type": "courier",
+        "id": "CO5001"
+      },
+      "to": {
+        "type": "geofence",
+        "id": "GF_CBD_A"
+      },
+      "validFrom": "2026-11-25T20:11:00+08:00",
+      "validTo": "2026-11-25T20:35:00+08:00",
+      "properties": {
+        "enteredAt": "2026-11-25T20:11:00+08:00",
+        "exitedAt": "2026-11-25T20:35:00+08:00"
+      }
+    },
+    {
+      "type": "LOCATED_IN",
+      "from": {
+        "type": "courier",
+        "id": "CO5002"
+      },
+      "to": {
+        "type": "geofence",
+        "id": "GF_SUBURB_B"
+      },
+      "validFrom": "2026-11-25T19:50:00+08:00",
+      "properties": {
+        "enteredAt": "2026-11-25T19:50:00+08:00"
+      }
+    },
+    {
+      "type": "COVERS",
+      "from": {
+        "type": "site",
+        "id": "ST_NORTH"
+      },
+      "to": {
+        "type": "geofence",
+        "id": "GF_CBD_A"
+      },
+      "properties": {}
+    },
+    {
+      "type": "COVERS",
+      "from": {
+        "type": "site",
+        "id": "ST_EAST"
+      },
+      "to": {
+        "type": "geofence",
+        "id": "GF_SUBURB_B"
+      },
+      "properties": {}
+    },
+    {
+      "type": "DROPS_AT",
+      "from": {
+        "type": "order",
+        "id": "OR8001"
+      },
+      "to": {
+        "type": "site",
+        "id": "ST_NORTH"
+      },
+      "properties": {}
+    },
+    {
+      "type": "DROPS_AT",
+      "from": {
+        "type": "order",
+        "id": "OR8002"
+      },
+      "to": {
+        "type": "site",
+        "id": "ST_EAST"
+      },
+      "properties": {}
+    }
+  ],
+  "events": [
+    {
+      "type": "POSITION_REPORT",
+      "payload": {
+        "deviceId": "DV7001",
+        "courierId": "CO5001",
+        "lng": 116.4021,
+        "lat": 39.9102,
+        "speedMps": 6.2,
+        "accuracyM": 8,
+        "batteryPct": 82,
+        "reportGapSeconds": 20,
+        "reportedAt": "2026-11-25T20:29:40+08:00"
+      }
+    },
+    {
+      "type": "GEOFENCE_ENTER",
+      "payload": {
+        "courierId": "CO5001",
+        "fenceCode": "GF_CBD_A",
+        "occurredAt": "2026-11-25T20:11:00+08:00"
+      }
+    },
+    {
+      "type": "GEOFENCE_EXIT",
+      "payload": {
+        "courierId": "CO5001",
+        "fenceCode": "GF_CBD_A",
+        "dwellSeconds": 1440,
+        "occurredAt": "2026-11-25T20:35:00+08:00"
+      }
+    },
+    {
+      "type": "ORDER_ASSIGNED",
+      "payload": {
+        "orderId": "OR8001",
+        "courierId": "CO5001",
+        "promisedAt": "2026-11-25T20:40:00+08:00",
+        "occurredAt": "2026-11-25T20:10:00+08:00"
+      }
+    },
+    {
+      "type": "ORDER_DELIVERED",
+      "payload": {
+        "orderId": "OR8001",
+        "courierId": "CO5001",
+        "costSeconds": 1520,
+        "promisedSeconds": 1800,
+        "pathLengthM": 4300,
+        "straightDistanceM": 2400,
+        "occurredAt": "2026-11-25T20:36:20+08:00"
+      }
+    }
+  ]
+}

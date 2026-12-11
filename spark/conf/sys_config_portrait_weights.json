@@ -1,0 +1,24 @@
+{
+  "version": "v1",
+  "potential": {
+    "score": 0.4,
+    "borrow": 0.2,
+    "courseBreadth": 0.2,
+    "club": 0.1,
+    "honor": 0.1
+  },
+  "activity": {
+    "consume": 0.35,
+    "borrow": 0.3,
+    "libGate": 0.2,
+    "club": 0.15
+  },
+  "thresholds": {
+    "veryHigh": 0.8,
+    "high": 0.6,
+    "medium": 0.4,
+    "low": 0.2
+  },
+  "appliedAt": "2026-11-23 02:00:00",
+  "note": "sys_config 镜像（非权威）：Nacos 不可用时 Spark 作业的回退源，字段与 Nacos dataId=campus.portrait.weights 完全一致。"
+}

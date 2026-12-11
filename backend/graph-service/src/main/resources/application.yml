@@ -1,0 +1,183 @@
+server:
+  port: 8084
+  shutdown: graceful
+
+spring:
+  # 事件速率的共享计数（§104 E3-4）。凭证只从环境变量注入，不留默认密码。
+  # lite 档不开 rate-limit-mode=redis 时不会真正建连接（Lettuce 懒连接），无 Redis 也能启动。
+  data:
+    # 注意：这里配了也不会被 neo4j 健康指示器采用。
+    # 指示器走的是 Spring Boot 自己的 Neo4jConnectionDetails，即便给了 URI
+    # 仍会退到 localhost:7687（实测如此），于是 /actuator/health 恒为 DOWN。
+    # 本服务的实际连接由 campus.graph.neo4j.uri 驱动（下文），健康判断改由
+    # 关闭该指示器 + 依赖容器的 neo4j 健康检查来保证，见 management.health.neo4j.enabled。
+    neo4j:
+      uri: ${NEO4J_URI:bolt://localhost:7687}
+      username: ${NEO4J_USER:neo4j}
+      password: ${NEO4J_PASSWORD:}
+      database: ${NEO4J_DATABASE:neo4j}
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: ${REDIS_TIMEOUT:2s}
+      lettuce:
+        pool:
+          max-active: ${REDIS_POOL_MAX_ACTIVE:8}
+          max-idle: ${REDIS_POOL_MAX_IDLE:8}
+          min-idle: 0
+  application:
+    name: graph-service
+  jackson:
+    default-property-inclusion: non_null
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+  datasource:
+    # 结果库 campus_graph（algo_result / community_label / graph_sync_log）
+    # 分场景时由 SceneDataSourceConfig 覆盖本项（见文件末尾 campus.scene-datasource）
+    url: ${GRAPH_DB_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_graph}}
+    username: ${GRAPH_DB_USER:${PG_USER:postgres}}
+    password: ${GRAPH_DB_PASSWORD:${PG_PASSWORD:}}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 5000
+  sql:
+    init:
+      mode: ${GRAPH_DB_INIT:never}
+      schema-locations: classpath:schema-graph.sql
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    consumer:
+      group-id: graph-service-sync
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      max-poll-records: 200
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # 用 Jackson 显式反序列化，避免 JsonDeserializer 的 trusted-packages 配置陷阱
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: com.campus.graph.dto
+        spring.json.value.default.type: com.campus.graph.dto.GraphSyncMessage
+    listener:
+      ack-mode: manual_immediate
+      concurrency: 1
+
+graph:
+  # neo4j = 生产（唯一写者）；memory = 单测 / lite 档无 Neo4j 降级演示
+  store: ${GRAPH_STORE:neo4j}
+  neo4j:
+    uri: ${NEO4J_URI:bolt://localhost:7687}
+    username: ${NEO4J_USER:neo4j}
+    password: ${NEO4J_PASSWORD}
+    # 分场景图实例：配了就用各自的库，物理隔离；留空则单实例运行（行为与改造前一致）。
+    #
+    # 每个场景一个 Neo4j 容器，校园的查询连的是校园的库，它没有能力读到
+    # 企业或医院的节点——隔离不依赖「每个查询都记得带条件」。
+    # Community 版不支持多 database，分实例是这个版本下唯一的物理隔离手段。
+    scene-uris:
+      campus: ${NEO4J_URI_CAMPUS:${NEO4J_URI:bolt://localhost:7687}}
+      enterprise: ${NEO4J_URI_ENTERPRISE:}
+      hospital: ${NEO4J_URI_HOSPITAL:}
+      default: ${NEO4J_URI:${NEO4J_URI:bolt://localhost:7687}}
+    max-connection-pool-size: 20
+    query-timeout-ms: 1200
+  query:
+    # ADR-01 / 确认 Q-A：图 2 跳 ≤1s
+    max-depth: 2
+    max-limit: 500
+    default-limit: 200
+    max-nodes: 5000
+  algo:
+    # 与 docs/架构设计.md §6.2 完全一致，保证与 Spark GraphX 结果可比
+    pagerank-iterations: 20
+    pagerank-damping: 0.85
+    pagerank-tolerance: 1.0e-6
+    lpa-max-iterations: 10
+    lpa-seed: 20260101
+    wcc-enabled: ${GRAPH_WCC_ENABLED:true}
+    pagerank-top-n: 100
+    # full=spark（Spark 作业写库，本服务只读）；local=lite 档 JVM 内计算
+    engine: ${GRAPH_ALGO_ENGINE:local}
+  sync:
+    # 不写默认值：留默认等于把令牌写进仓库，且会掩盖"生产忘了配"这个故障
+    internal-token: ${GRAPH_INTERNAL_TOKEN:}
+    topic: campus.graph.sync
+    group: graph-service-sync
+    batch-size: 1000
+    max-edges-per-message: 200
+    # 本机没有 Kafka 时默认关闭监听，避免启动失败
+    enabled: ${GRAPH_SYNC_ENABLED:false}
+  recommend:
+    similar-pool-size: 50
+    min-shared-courses: 2
+    max-top: 50
+    default-top: 10
+  schedule:
+    # full 档由 Spark 定时任务接管后可置 false
+    enabled: ${GRAPH_SCHEDULE_ENABLED:false}
+    algo-cron: "0 30 3 * * ?"
+  # 租户配额与黑白名单（第七轮设计 §3）。前三项超限拒绝 42901，maxLimit 收敛不拒绝。
+  # 名单留空表示不启用，与改造前行为一致；按租户覆盖写在 tenants.<id> 下（字段级合并）。
+  tenant:
+    # 事件速率计数语义：local（默认，进程内窗口，单实例内精确）或 redis（共享计数，多实例合计精确）。
+    # redis 需要 spring.data.redis.* 配齐；配了 redis 却连不上时启动即失败，不静默退回 local。
+    rate-limit-mode: ${GRAPH_TENANT_RATE_LIMIT_MODE:local}
+    quota:
+      max-scenes: ${GRAPH_TENANT_MAX_SCENES:8}
+      max-nodes: ${GRAPH_TENANT_MAX_NODES:50000}
+      max-events-per-min: ${GRAPH_TENANT_MAX_EVENTS_PER_MIN:6000}
+      max-limit: ${GRAPH_TENANT_MAX_LIMIT:500}
+      # 接单场景每租户任务数上限（E3-8）：达到后拒绝发布，已完成/已取消的任务仍占位
+      max-tasks: ${GRAPH_TENANT_MAX_TASKS:2000}
+    allowlist:
+      # 部署期准入：非空时名单外租户一律 40005。留空 = 不限制
+      tenant-ids: ${GRAPH_TENANT_ALLOWLIST:}
+    blocklist:
+      scene-ids: ${GRAPH_TENANT_BLOCKED_SCENES:}
+      ips: ${GRAPH_TENANT_BLOCKED_IPS:}
+  engine:
+    # 场景配置根目录；留空时按工作目录逐级向上找 config/engine
+    root: ${GRAPH_ENGINE_ROOT:}
+    # 默认场景。campus 是回归基线，换默认场景等于换业务域，需确认图库隔离
+    scene: ${GRAPH_ENGINE_SCENE:campus}
+
+management:
+  health:
+    # 关掉 neo4j 健康指示器：它只用 Spring Boot 自带的连接参数，不读
+    # campus.graph.neo4j.uri，在容器里会一直指向 localhost:7687 并判 DOWN，
+    # 使容器永远到不了 healthy。Neo4j 是否可用由 campus-neo4j 容器自己的
+    # healthcheck 与本服务启动时的连接日志确认，不靠这个指示器。
+    neo4j:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.campus.graph: INFO
+    org.springframework.kafka: WARN
+
+# 结果库分场景（B3）
+#
+# 关闭时走上面的 spring.datasource 单库，行为与改造前一致；
+# 开启后三场景各连自己的库，校园的算法结果不会出现在企业/医院的结果里。
+# 库名约定：campus_graph_{scene}，由 scripts/split-databases.sh 创建。
+campus:
+  scene-datasource:
+    enabled: ${SCENE_DB_SPLIT:false}
+    username: ${GRAPH_DB_USER:${PG_USER:postgres}}
+    password: ${GRAPH_DB_PASSWORD:${PG_PASSWORD:}}
+    pool-size: 8
+    urls:
+      campus: jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/campus_graph_campus
+      enterprise: jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/campus_graph_enterprise
+      hospital: jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/campus_graph_hospital

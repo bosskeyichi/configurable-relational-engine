@@ -1,0 +1,985 @@
+{
+  "sceneId": "service-errand",
+  "seed": 20261205,
+  "generatedAt": "2026-12-05T00:00:00+08:00",
+  "note": "固定种子生成的跑腿演示集。时间戳按发布→接单→取件→送达→确认五段推进，含两单超时与两条担保链，用来验证时间戳事件流、超时预警与熟人担保信任传播",
+  "entities": [
+    {
+      "type": "requester",
+      "id": "EQ1001",
+      "attributes": {
+        "publishCount": 12,
+        "avgRatingGiven": 4.6,
+        "cancelCount": 1
+      }
+    },
+    {
+      "type": "requester",
+      "id": "EQ1002",
+      "attributes": {
+        "publishCount": 5,
+        "avgRatingGiven": 4.2,
+        "cancelCount": 0
+      }
+    },
+    {
+      "type": "requester",
+      "id": "EQ1003",
+      "attributes": {
+        "publishCount": 20,
+        "avgRatingGiven": 3.8,
+        "cancelCount": 6
+      }
+    },
+    {
+      "type": "runner",
+      "id": "RN2001",
+      "attributes": {
+        "acceptCount": 40,
+        "finishCount": 38,
+        "runnerRatingScore": 4.7,
+        "onTimeRate": 0.92,
+        "trustScore": 4.5
+      }
+    },
+    {
+      "type": "runner",
+      "id": "RN2002",
+      "attributes": {
+        "acceptCount": 22,
+        "finishCount": 18,
+        "runnerRatingScore": 3.9,
+        "onTimeRate": 0.71,
+        "trustScore": 3.4
+      }
+    },
+    {
+      "type": "runner",
+      "id": "RN2003",
+      "attributes": {
+        "acceptCount": 8,
+        "finishCount": 6,
+        "runnerRatingScore": 4.1,
+        "onTimeRate": 0.83,
+        "trustScore": 3.9
+      }
+    },
+    {
+      "type": "runner",
+      "id": "RN2004",
+      "attributes": {
+        "acceptCount": 3,
+        "finishCount": 1,
+        "runnerRatingScore": 2.6,
+        "onTimeRate": 0.33,
+        "trustScore": 2.2
+      }
+    },
+    {
+      "type": "guarantor",
+      "id": "GR3001",
+      "attributes": {
+        "guaranteeCount": 9,
+        "weight": 0.85,
+        "intimacy": 5
+      }
+    },
+    {
+      "type": "guarantor",
+      "id": "GR3002",
+      "attributes": {
+        "guaranteeCount": 4,
+        "weight": 0.55,
+        "intimacy": 3
+      }
+    },
+    {
+      "type": "station",
+      "id": "ES4001",
+      "attributes": {
+        "centerLng": 116.3975,
+        "centerLat": 39.9087,
+        "congestion": 0.2
+      }
+    },
+    {
+      "type": "station",
+      "id": "ES4002",
+      "attributes": {
+        "centerLng": 116.4042,
+        "centerLat": 39.9142,
+        "congestion": 0.65
+      }
+    },
+    {
+      "type": "station",
+      "id": "ES4003",
+      "attributes": {
+        "centerLng": 116.3889,
+        "centerLat": 39.9011,
+        "congestion": 0.35
+      }
+    },
+    {
+      "type": "errand",
+      "id": "ER5001",
+      "attributes": {
+        "fee": 8.5,
+        "distanceKm": 1.2,
+        "urgeLevel": 2,
+        "status": "confirmed",
+        "publishAt": "2026-12-01T09:00:00+08:00",
+        "acceptAt": "2026-12-01T09:03:00+08:00",
+        "pickupAt": "2026-12-01T09:10:00+08:00",
+        "deliverAt": "2026-12-01T09:25:00+08:00",
+        "confirmAt": "2026-12-01T09:26:00+08:00",
+        "slaSeconds": 1800,
+        "overdueSeconds": 0,
+        "costSeconds": 1560,
+        "stars": 5
+      }
+    },
+    {
+      "type": "errand",
+      "id": "ER5002",
+      "attributes": {
+        "fee": 12,
+        "distanceKm": 2.4,
+        "urgeLevel": 3,
+        "status": "confirmed",
+        "publishAt": "2026-12-01T10:00:00+08:00",
+        "acceptAt": "2026-12-01T10:02:00+08:00",
+        "pickupAt": "2026-12-01T10:12:00+08:00",
+        "deliverAt": "2026-12-01T10:48:00+08:00",
+        "confirmAt": "2026-12-01T10:50:00+08:00",
+        "slaSeconds": 2400,
+        "overdueSeconds": 480,
+        "costSeconds": 2880,
+        "stars": 3
+      }
+    },
+    {
+      "type": "errand",
+      "id": "ER5003",
+      "attributes": {
+        "fee": 6,
+        "distanceKm": 0.8,
+        "urgeLevel": 1,
+        "status": "picked",
+        "publishAt": "2026-12-02T14:00:00+08:00",
+        "acceptAt": "2026-12-02T14:05:00+08:00",
+        "pickupAt": "2026-12-02T14:15:00+08:00",
+        "slaSeconds": 1800,
+        "overdueSeconds": 0
+      }
+    },
+    {
+      "type": "errand",
+      "id": "ER5004",
+      "attributes": {
+        "fee": 15,
+        "distanceKm": 3.6,
+        "urgeLevel": 3,
+        "status": "accepted",
+        "publishAt": "2026-12-03T08:00:00+08:00",
+        "acceptAt": "2026-12-03T08:20:00+08:00",
+        "slaSeconds": 3600,
+        "overdueSeconds": 0
+      }
+    },
+    {
+      "type": "errand",
+      "id": "ER5005",
+      "attributes": {
+        "fee": 9,
+        "distanceKm": 1.8,
+        "urgeLevel": 2,
+        "status": "published",
+        "publishAt": "2026-12-03T16:00:00+08:00",
+        "slaSeconds": 2400,
+        "overdueSeconds": 0
+      }
+    },
+    {
+      "type": "errand",
+      "id": "ER5006",
+      "attributes": {
+        "fee": 20,
+        "distanceKm": 5,
+        "urgeLevel": 3,
+        "status": "cancelled",
+        "publishAt": "2026-12-04T11:00:00+08:00",
+        "slaSeconds": 3600,
+        "overdueSeconds": 0,
+        "stars": 1
+      }
+    },
+    {
+      "type": "errand",
+      "id": "ER5007",
+      "attributes": {
+        "fee": 7.5,
+        "distanceKm": 1.5,
+        "urgeLevel": 1,
+        "status": "delivered",
+        "publishAt": "2026-12-04T15:00:00+08:00",
+        "acceptAt": "2026-12-04T15:04:00+08:00",
+        "pickupAt": "2026-12-04T15:12:00+08:00",
+        "deliverAt": "2026-12-04T15:32:00+08:00",
+        "slaSeconds": 1800,
+        "overdueSeconds": 120
+      }
+    }
+  ],
+  "relations": [
+    {
+      "type": "PUBLISHES_ERRAND",
+      "from": {
+        "type": "requester",
+        "id": "EQ1001"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5001"
+      },
+      "validFrom": "2026-12-01T09:00:00+08:00"
+    },
+    {
+      "type": "PUBLISHES_ERRAND",
+      "from": {
+        "type": "requester",
+        "id": "EQ1001"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5002"
+      },
+      "validFrom": "2026-12-01T10:00:00+08:00"
+    },
+    {
+      "type": "PUBLISHES_ERRAND",
+      "from": {
+        "type": "requester",
+        "id": "EQ1002"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5003"
+      },
+      "validFrom": "2026-12-02T14:00:00+08:00"
+    },
+    {
+      "type": "PUBLISHES_ERRAND",
+      "from": {
+        "type": "requester",
+        "id": "EQ1002"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5004"
+      },
+      "validFrom": "2026-12-03T08:00:00+08:00"
+    },
+    {
+      "type": "PUBLISHES_ERRAND",
+      "from": {
+        "type": "requester",
+        "id": "EQ1003"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5005"
+      },
+      "validFrom": "2026-12-03T16:00:00+08:00"
+    },
+    {
+      "type": "PUBLISHES_ERRAND",
+      "from": {
+        "type": "requester",
+        "id": "EQ1003"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5006"
+      },
+      "validFrom": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "type": "ACCEPTS_ERRAND",
+      "from": {
+        "type": "runner",
+        "id": "RN2001"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5001"
+      },
+      "validFrom": "2026-12-01T09:03:00+08:00",
+      "validTo": "2026-12-01T09:26:00+08:00",
+      "properties": {
+        "quotePrice": 8.5,
+        "acceptAt": "2026-12-01T09:03:00+08:00"
+      }
+    },
+    {
+      "type": "ACCEPTS_ERRAND",
+      "from": {
+        "type": "runner",
+        "id": "RN2002"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5002"
+      },
+      "validFrom": "2026-12-01T10:02:00+08:00",
+      "validTo": "2026-12-01T10:50:00+08:00",
+      "properties": {
+        "quotePrice": 12,
+        "acceptAt": "2026-12-01T10:02:00+08:00"
+      }
+    },
+    {
+      "type": "ACCEPTS_ERRAND",
+      "from": {
+        "type": "runner",
+        "id": "RN2003"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5003"
+      },
+      "validFrom": "2026-12-02T14:05:00+08:00",
+      "properties": {
+        "quotePrice": 6,
+        "acceptAt": "2026-12-02T14:05:00+08:00"
+      }
+    },
+    {
+      "type": "ACCEPTS_ERRAND",
+      "from": {
+        "type": "runner",
+        "id": "RN2004"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5004"
+      },
+      "validFrom": "2026-12-03T08:20:00+08:00",
+      "properties": {
+        "quotePrice": 15,
+        "acceptAt": "2026-12-03T08:20:00+08:00"
+      }
+    },
+    {
+      "type": "PICKS_UP_AT",
+      "from": {
+        "type": "errand",
+        "id": "ER5001"
+      },
+      "to": {
+        "type": "station",
+        "id": "ES4001"
+      }
+    },
+    {
+      "type": "DELIVERS_TO",
+      "from": {
+        "type": "errand",
+        "id": "ER5001"
+      },
+      "to": {
+        "type": "station",
+        "id": "ES4002"
+      }
+    },
+    {
+      "type": "PICKS_UP_AT",
+      "from": {
+        "type": "errand",
+        "id": "ER5002"
+      },
+      "to": {
+        "type": "station",
+        "id": "ES4002"
+      }
+    },
+    {
+      "type": "DELIVERS_TO",
+      "from": {
+        "type": "errand",
+        "id": "ER5002"
+      },
+      "to": {
+        "type": "station",
+        "id": "ES4003"
+      }
+    },
+    {
+      "type": "PICKS_UP_AT",
+      "from": {
+        "type": "errand",
+        "id": "ER5003"
+      },
+      "to": {
+        "type": "station",
+        "id": "ES4001"
+      }
+    },
+    {
+      "type": "DELIVERS_TO",
+      "from": {
+        "type": "errand",
+        "id": "ER5003"
+      },
+      "to": {
+        "type": "station",
+        "id": "ES4003"
+      }
+    },
+    {
+      "type": "PICKS_UP_AT",
+      "from": {
+        "type": "errand",
+        "id": "ER5004"
+      },
+      "to": {
+        "type": "station",
+        "id": "ES4003"
+      }
+    },
+    {
+      "type": "DELIVERS_TO",
+      "from": {
+        "type": "errand",
+        "id": "ER5004"
+      },
+      "to": {
+        "type": "station",
+        "id": "ES4001"
+      }
+    },
+    {
+      "type": "PUBLISHES_ERRAND",
+      "from": {
+        "type": "requester",
+        "id": "EQ1003"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5007"
+      },
+      "validFrom": "2026-12-04T15:00:00+08:00"
+    },
+    {
+      "type": "ACCEPTS_ERRAND",
+      "from": {
+        "type": "runner",
+        "id": "RN2001"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5007"
+      },
+      "validFrom": "2026-12-04T15:04:00+08:00",
+      "properties": {
+        "quotePrice": 7.5,
+        "acceptAt": "2026-12-04T15:04:00+08:00"
+      }
+    },
+    {
+      "type": "PICKS_UP_AT",
+      "from": {
+        "type": "errand",
+        "id": "ER5005"
+      },
+      "to": {
+        "type": "station",
+        "id": "ES4002"
+      }
+    },
+    {
+      "type": "DELIVERS_TO",
+      "from": {
+        "type": "errand",
+        "id": "ER5005"
+      },
+      "to": {
+        "type": "station",
+        "id": "ES4002"
+      }
+    },
+    {
+      "type": "GUARANTEES",
+      "from": {
+        "type": "guarantor",
+        "id": "GR3001"
+      },
+      "to": {
+        "type": "runner",
+        "id": "RN2001"
+      },
+      "validFrom": "2026-11-01T00:00:00+08:00",
+      "properties": {
+        "weight": 0.85,
+        "sinceAt": "2026-11-01T00:00:00+08:00"
+      }
+    },
+    {
+      "type": "GUARANTEES",
+      "from": {
+        "type": "guarantor",
+        "id": "GR3001"
+      },
+      "to": {
+        "type": "runner",
+        "id": "RN2003"
+      },
+      "validFrom": "2026-11-05T00:00:00+08:00",
+      "properties": {
+        "weight": 0.7,
+        "sinceAt": "2026-11-05T00:00:00+08:00"
+      }
+    },
+    {
+      "type": "GUARANTEES",
+      "from": {
+        "type": "guarantor",
+        "id": "GR3002"
+      },
+      "to": {
+        "type": "runner",
+        "id": "RN2002"
+      },
+      "validFrom": "2026-11-10T00:00:00+08:00",
+      "properties": {
+        "weight": 0.55,
+        "sinceAt": "2026-11-10T00:00:00+08:00"
+      }
+    },
+    {
+      "type": "GUARANTEES",
+      "from": {
+        "type": "guarantor",
+        "id": "GR3002"
+      },
+      "to": {
+        "type": "requester",
+        "id": "EQ1002"
+      },
+      "validFrom": "2026-11-12T00:00:00+08:00",
+      "properties": {
+        "weight": 0.5,
+        "sinceAt": "2026-11-12T00:00:00+08:00"
+      }
+    },
+    {
+      "type": "KNOWS",
+      "from": {
+        "type": "guarantor",
+        "id": "GR3001"
+      },
+      "to": {
+        "type": "runner",
+        "id": "RN2001"
+      },
+      "properties": {
+        "intimacy": 5
+      }
+    },
+    {
+      "type": "KNOWS",
+      "from": {
+        "type": "guarantor",
+        "id": "GR3001"
+      },
+      "to": {
+        "type": "runner",
+        "id": "RN2003"
+      },
+      "properties": {
+        "intimacy": 4
+      }
+    },
+    {
+      "type": "KNOWS",
+      "from": {
+        "type": "guarantor",
+        "id": "GR3002"
+      },
+      "to": {
+        "type": "runner",
+        "id": "RN2002"
+      },
+      "properties": {
+        "intimacy": 3
+      }
+    },
+    {
+      "type": "KNOWS",
+      "from": {
+        "type": "guarantor",
+        "id": "GR3002"
+      },
+      "to": {
+        "type": "requester",
+        "id": "EQ1002"
+      },
+      "properties": {
+        "intimacy": 3
+      }
+    },
+    {
+      "type": "KNOWS",
+      "from": {
+        "type": "runner",
+        "id": "RN2001"
+      },
+      "to": {
+        "type": "runner",
+        "id": "RN2003"
+      },
+      "properties": {
+        "intimacy": 4
+      }
+    },
+    {
+      "type": "REVIEWS_ERRAND",
+      "from": {
+        "type": "requester",
+        "id": "EQ1001"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5001"
+      },
+      "validFrom": "2026-12-01T09:30:00+08:00",
+      "properties": {
+        "stars": 5
+      }
+    },
+    {
+      "type": "REVIEWS_ERRAND",
+      "from": {
+        "type": "requester",
+        "id": "EQ1001"
+      },
+      "to": {
+        "type": "errand",
+        "id": "ER5002"
+      },
+      "validFrom": "2026-12-01T11:00:00+08:00",
+      "properties": {
+        "stars": 3
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "ERRAND_PUBLISHED",
+      "payload": {
+        "errandId": "ER5001",
+        "title": "文件取送",
+        "description": "委托人发布跨站点文件取送跑腿单，取件点为西区站点，送达点为东区站点，距离 1.2 公里。",
+        "requesterId": "EQ1001",
+        "pickupStation": "ES4001",
+        "deliverStation": "ES4002",
+        "fee": 8.5,
+        "distanceKm": 1.2,
+        "urgeLevel": 2,
+        "slaSeconds": 1800,
+        "status": "published",
+        "occurredAt": "2026-12-01T09:00:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_ACCEPTED",
+      "payload": {
+        "errandId": "ER5001",
+        "runnerId": "RN2001",
+        "quotePrice": 8.5,
+        "status": "accepted",
+        "occurredAt": "2026-12-01T09:03:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_PICKED_UP",
+      "payload": {
+        "errandId": "ER5001",
+        "runnerId": "RN2001",
+        "status": "picked",
+        "pickedAt": "2026-12-01T09:10:00+08:00",
+        "occurredAt": "2026-12-01T09:10:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_DELIVERED",
+      "payload": {
+        "errandId": "ER5001",
+        "runnerId": "RN2001",
+        "overdueSeconds": 0,
+        "status": "delivered",
+        "deliveredAt": "2026-12-01T09:25:00+08:00",
+        "occurredAt": "2026-12-01T09:25:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_CONFIRMED",
+      "payload": {
+        "errandId": "ER5001",
+        "runnerId": "RN2001",
+        "costSeconds": 1560,
+        "status": "confirmed",
+        "confirmedAt": "2026-12-01T09:26:00+08:00",
+        "occurredAt": "2026-12-01T09:26:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_PUBLISHED",
+      "payload": {
+        "errandId": "ER5002",
+        "title": "生鲜代取",
+        "description": "委托人发布生鲜商品代取跑腿单，从东区站点送至南区站点，距离 2.4 公里，加急等级 3。",
+        "requesterId": "EQ1001",
+        "pickupStation": "ES4002",
+        "deliverStation": "ES4003",
+        "fee": 12,
+        "distanceKm": 2.4,
+        "urgeLevel": 3,
+        "slaSeconds": 2400,
+        "status": "published",
+        "occurredAt": "2026-12-01T10:00:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_ACCEPTED",
+      "payload": {
+        "errandId": "ER5002",
+        "runnerId": "RN2002",
+        "quotePrice": 12,
+        "status": "accepted",
+        "occurredAt": "2026-12-01T10:02:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_PICKED_UP",
+      "payload": {
+        "errandId": "ER5002",
+        "runnerId": "RN2002",
+        "status": "picked",
+        "pickedAt": "2026-12-01T10:12:00+08:00",
+        "occurredAt": "2026-12-01T10:12:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_DELIVERED",
+      "payload": {
+        "errandId": "ER5002",
+        "runnerId": "RN2002",
+        "overdueSeconds": 480,
+        "status": "delivered",
+        "deliveredAt": "2026-12-01T10:48:00+08:00",
+        "occurredAt": "2026-12-01T10:48:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_CONFIRMED",
+      "payload": {
+        "errandId": "ER5002",
+        "runnerId": "RN2002",
+        "costSeconds": 2880,
+        "status": "confirmed",
+        "confirmedAt": "2026-12-01T10:50:00+08:00",
+        "occurredAt": "2026-12-01T10:50:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_PUBLISHED",
+      "payload": {
+        "errandId": "ER5003",
+        "title": "证件取回",
+        "description": "委托人发布证件取回跑腿单，从西区站点送至南区站点，距离 0.8 公里，时限 30 分钟。",
+        "requesterId": "EQ1002",
+        "pickupStation": "ES4001",
+        "deliverStation": "ES4003",
+        "fee": 6,
+        "distanceKm": 0.8,
+        "urgeLevel": 1,
+        "slaSeconds": 1800,
+        "status": "published",
+        "occurredAt": "2026-12-02T14:00:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_ACCEPTED",
+      "payload": {
+        "errandId": "ER5003",
+        "runnerId": "RN2003",
+        "quotePrice": 6,
+        "status": "accepted",
+        "occurredAt": "2026-12-02T14:05:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_PICKED_UP",
+      "payload": {
+        "errandId": "ER5003",
+        "runnerId": "RN2003",
+        "status": "picked",
+        "pickedAt": "2026-12-02T14:15:00+08:00",
+        "occurredAt": "2026-12-02T14:15:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_DELIVERED",
+      "payload": {
+        "errandId": "ER5003",
+        "runnerId": "RN2003",
+        "overdueSeconds": 300,
+        "status": "delivered",
+        "deliveredAt": "2026-12-02T14:35:00+08:00",
+        "occurredAt": "2026-12-02T14:35:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_PUBLISHED",
+      "payload": {
+        "errandId": "ER5004",
+        "title": "礼品代送",
+        "description": "委托人发布礼品跨站点代送跑腿单，从南区站点送至西区站点，距离 3.6 公里，时限 60 分钟。",
+        "requesterId": "EQ1002",
+        "pickupStation": "ES4003",
+        "deliverStation": "ES4001",
+        "fee": 15,
+        "distanceKm": 3.6,
+        "urgeLevel": 3,
+        "slaSeconds": 3600,
+        "status": "published",
+        "occurredAt": "2026-12-03T08:00:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_ACCEPTED",
+      "payload": {
+        "errandId": "ER5004",
+        "runnerId": "RN2004",
+        "quotePrice": 15,
+        "status": "accepted",
+        "occurredAt": "2026-12-03T08:20:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_PUBLISHED",
+      "payload": {
+        "errandId": "ER5005",
+        "title": "同站交接",
+        "description": "同一站点内物品交接，限时 40 分钟。",
+        "requesterId": "EQ1003",
+        "pickupStation": "ES4002",
+        "deliverStation": "ES4002",
+        "fee": 9,
+        "distanceKm": 1.8,
+        "urgeLevel": 2,
+        "slaSeconds": 2400,
+        "status": "published",
+        "occurredAt": "2026-12-03T16:00:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_PUBLISHED",
+      "payload": {
+        "errandId": "ER5006",
+        "title": "资料跨区送",
+        "description": "委托人发布跨区资料递送跑腿单，从西区站点送至东区站点，距离 5 公里，属于长距离加急件。",
+        "requesterId": "EQ1003",
+        "pickupStation": "ES4001",
+        "deliverStation": "ES4002",
+        "fee": 20,
+        "distanceKm": 5,
+        "urgeLevel": 3,
+        "slaSeconds": 3600,
+        "status": "published",
+        "occurredAt": "2026-12-04T11:00:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_CANCELLED",
+      "payload": {
+        "errandId": "ER5006",
+        "requesterId": "EQ1003",
+        "reason": "requester",
+        "status": "cancelled",
+        "occurredAt": "2026-12-04T11:30:00+08:00"
+      }
+    },
+    {
+      "type": "GUARANTEE_VOUCHED",
+      "payload": {
+        "sourceRole": "guarantor",
+        "guarantorId": "GR3001",
+        "targetRole": "runner",
+        "targetId": "RN2001",
+        "weight": 0.85,
+        "intimacy": 5,
+        "occurredAt": "2026-11-01T00:00:00+08:00"
+      }
+    },
+    {
+      "type": "GUARANTEE_VOUCHED",
+      "payload": {
+        "sourceRole": "guarantor",
+        "guarantorId": "GR3001",
+        "targetRole": "runner",
+        "targetId": "RN2003",
+        "weight": 0.7,
+        "intimacy": 4,
+        "occurredAt": "2026-11-05T00:00:00+08:00"
+      }
+    },
+    {
+      "type": "GUARANTEE_VOUCHED",
+      "payload": {
+        "sourceRole": "guarantor",
+        "guarantorId": "GR3002",
+        "targetRole": "runner",
+        "targetId": "RN2002",
+        "weight": 0.55,
+        "intimacy": 3,
+        "occurredAt": "2026-11-10T00:00:00+08:00"
+      }
+    },
+    {
+      "type": "GUARANTEE_VOUCHED",
+      "payload": {
+        "sourceRole": "guarantor",
+        "guarantorId": "GR3002",
+        "targetRole": "requester",
+        "targetId": "EQ1002",
+        "weight": 0.5,
+        "intimacy": 3,
+        "occurredAt": "2026-11-12T00:00:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_REVIEWED",
+      "payload": {
+        "errandId": "ER5001",
+        "runnerId": "RN2001",
+        "reviewerRole": "requester",
+        "reviewerId": "EQ1001",
+        "stars": 5,
+        "occurredAt": "2026-12-01T09:30:00+08:00"
+      }
+    },
+    {
+      "type": "ERRAND_REVIEWED",
+      "payload": {
+        "errandId": "ER5002",
+        "runnerId": "RN2002",
+        "reviewerRole": "requester",
+        "reviewerId": "EQ1001",
+        "stars": 3,
+        "occurredAt": "2026-12-01T11:00:00+08:00"
+      }
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+# 边缘档（edge）—— 4G 内存机器的完整链路形态
+#
+# user-service 是链路里"画像"这一环：登录后取用户信息、读画像标签、回源图服务补全关系维度。
+# 边缘档的关键约束是它要能连上 graph-service（内存图存储）而不是 Neo4j。
+server:
+  port: 8082
+
+spring:
+  application:
+    name: user-service
+  config:
+    import: ""
+  autoconfigure:
+    exclude:
+      - com.alibaba.cloud.nacos.NacosConfigAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosConfigEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosDiscoveryEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.registry.NacosServiceRegistryAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryHeartBeatConfiguration
+      - com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.configclient.NacosConfigServerAutoConfiguration
+      - com.alibaba.cloud.nacos.loadbalancer.LoadBalancerNacosAutoConfiguration
+      - com.alibaba.cloud.nacos.NacosServiceAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+        # 关闭 import-check：Spring Cloud Alibaba 2023 起，只要 nacos-config starter 在
+        # classpath 上，启动时就要求 spring.config.import 里有 nacos: 条目，
+        # 否则直接 APPLICATION FAILED TO START。edge 档不接 Nacos，把它关掉。
+        # 实测踩过：只写 import: "" 不够，三个服务全部启动失败。
+        import-check:
+          enabled: false
+      # 关闭 Nacos 后 Feign 的 name 解析没有注册中心可查，
+      # 必须显式给 graph-service 一个静态地址，否则 GraphClient 会抛"没有可用实例"
+  datasource:
+    # 独立库而非独立 schema，理由见 auth-service 的 application-edge.yml 同位置注释
+    url: ${PG_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_user_edge}}
+    driver-class-name: org.postgresql.Driver
+    username: ${PG_USER:postgres}
+    password: ${PG_PASSWORD:}
+    hikari:
+      maximum-pool-size: 2
+      minimum-idle: 1
+      connection-timeout: 3000
+      idle-timeout: 60000
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+      schema-locations: classpath:db/pg-schema-user.sql
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 500ms
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:127.0.0.1:9092}
+
+campus:
+  user:
+    # 图服务静态地址：关闭 Nacos 后没有服务发现，Feign 必须靠这个地址直连。
+    # 端口与 graph-service 的 edge 档一致（8084）。
+    graph-base-url: ${GRAPH_SERVICE_URL:http://127.0.0.1:8084}
+
+# Feign 直连：关闭 loadbalancer 的 name 解析，改用 url
+feign:
+  client:
+    config:
+      graph-service:
+        url: ${GRAPH_SERVICE_URL:http://127.0.0.1:8084}
+  httpclient:
+    enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    redis:
+      enabled: false
+
+logging:
+  level:
+    com.campus.user: INFO
+    org.springframework.kafka: WARN
+    com.alibaba.nacos: ERROR
+    com.zaxxer.hikari: WARN

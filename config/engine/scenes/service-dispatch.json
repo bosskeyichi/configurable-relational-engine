@@ -1,0 +1,941 @@
+{
+  "scene": {
+    "id": "service-dispatch",
+    "name": "服务接单",
+    "version": "1.0.0",
+    "status": "draft",
+    "summary": "任务发布、接单、履约、评价四段流程的关系建模；接单者与需求方都是实体，任务本身也是实体",
+    "owner": "architect",
+    "locale": "zh-CN"
+  },
+  "entityTypes": [
+    {
+      "key": "requester",
+      "label": "需求方",
+      "graphLabel": "Requester",
+      "idPrefix": "RQ",
+      "businessKey": [
+        "requesterId"
+      ],
+      "attributes": [
+        "publishCount",
+        "avgRatingGiven",
+        "cancelCount"
+      ]
+    },
+    {
+      "key": "worker",
+      "label": "接单者",
+      "graphLabel": "Worker",
+      "idPrefix": "WK",
+      "businessKey": [
+        "workerId"
+      ],
+      "attributes": [
+        "acceptCount",
+        "finishCount",
+        "ratingScore"
+      ]
+    },
+    {
+      "key": "task",
+      "label": "任务",
+      "graphLabel": "Task",
+      "idPrefix": "TK",
+      "businessKey": [
+        "taskId"
+      ],
+      "attributes": [
+        "budget",
+        "distanceKm",
+        "urgeLevel",
+        "status",
+        "lng",
+        "lat",
+        "costSeconds",
+        "stars",
+        "punctual",
+        "attitude"
+      ]
+    },
+    {
+      "key": "skill",
+      "label": "技能标签",
+      "graphLabel": "Skill",
+      "idPrefix": "SK",
+      "businessKey": [
+        "skillCode"
+      ],
+      "attributes": [
+        "demandIndex"
+      ]
+    },
+    {
+      "key": "area",
+      "label": "服务区域",
+      "graphLabel": "Area",
+      "idPrefix": "AR",
+      "businessKey": [
+        "areaCode"
+      ],
+      "attributes": [
+        "supplyGap",
+        "centerLng",
+        "centerLat"
+      ]
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "PUBLISHES",
+      "label": "发布",
+      "from": "requester",
+      "to": "task",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "ACCEPTS",
+      "label": "接单",
+      "from": "worker",
+      "to": "task",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "one",
+      "attributes": [
+        "acceptAt",
+        "quotePrice"
+      ]
+    },
+    {
+      "key": "REQUIRES",
+      "label": "需要技能",
+      "from": "task",
+      "to": "skill",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "HAS_SKILL",
+      "label": "具备技能",
+      "from": "worker",
+      "to": "skill",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "many",
+      "attributes": [
+        "level"
+      ]
+    },
+    {
+      "key": "SERVES",
+      "label": "服务区域",
+      "from": "worker",
+      "to": "area",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "many",
+      "attributes": []
+    },
+    {
+      "key": "REVIEWS",
+      "label": "评价",
+      "from": [
+        "requester",
+        "worker"
+      ],
+      "to": "task",
+      "directed": true,
+      "temporal": true,
+      "cardinality": "one",
+      "attributes": [
+        "stars",
+        "punctual",
+        "attitude"
+      ]
+    },
+    {
+      "key": "LOCATED_AT",
+      "label": "取件位置",
+      "from": "task",
+      "to": "area",
+      "directed": true,
+      "temporal": false,
+      "cardinality": "one",
+      "attributes": []
+    }
+  ],
+  "eventTypes": [
+    {
+      "key": "TASK_PUBLISHED",
+      "label": "任务发布",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.taskId"
+      ],
+      "payload": [
+        {
+          "name": "taskId",
+          "type": "string"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "string"
+        },
+        {
+          "name": "requesterId",
+          "type": "string"
+        },
+        {
+          "name": "skillCode",
+          "type": "string"
+        },
+        {
+          "name": "budget",
+          "type": "number",
+          "unit": "元"
+        },
+        {
+          "name": "areaCode",
+          "type": "string"
+        },
+        {
+          "name": "lng",
+          "type": "number",
+          "unit": "度"
+        },
+        {
+          "name": "lat",
+          "type": "number",
+          "unit": "度"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "published"
+          ]
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "PUBLISHES",
+          "from": "$.requesterId",
+          "to": "$.taskId",
+          "validFrom": "$.occurredAt"
+        },
+        {
+          "kind": "relation.upsert",
+          "relation": "REQUIRES",
+          "from": "$.taskId",
+          "to": "$.skillCode"
+        },
+        {
+          "kind": "relation.upsert",
+          "relation": "LOCATED_AT",
+          "from": "$.taskId",
+          "to": "$.areaCode"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "task",
+          "instance": "$.taskId",
+          "key": "budget",
+          "value": "$.budget",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "task",
+          "instance": "$.taskId",
+          "key": "status",
+          "value": "$.status",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "task",
+          "instance": "$.taskId",
+          "key": "lng",
+          "value": "$.lng",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "task",
+          "instance": "$.taskId",
+          "key": "lat",
+          "value": "$.lat",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "requester",
+          "instance": "$.requesterId",
+          "key": "publishCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "TASK_ACCEPTED",
+      "label": "任务接单",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.taskId",
+        "$.workerId"
+      ],
+      "payload": [
+        {
+          "name": "taskId",
+          "type": "string"
+        },
+        {
+          "name": "workerId",
+          "type": "string"
+        },
+        {
+          "name": "quotePrice",
+          "type": "number",
+          "unit": "元"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "accepted"
+          ]
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "ACCEPTS",
+          "from": "$.workerId",
+          "to": "$.taskId",
+          "validFrom": "$.occurredAt",
+          "properties": {
+            "quotePrice": "$.quotePrice",
+            "acceptAt": "$.occurredAt"
+          }
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "task",
+          "instance": "$.taskId",
+          "key": "status",
+          "value": "$.status",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "worker",
+          "instance": "$.workerId",
+          "key": "acceptCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "TASK_COMPLETED",
+      "label": "任务完成",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.taskId",
+        "$.finishedAt"
+      ],
+      "payload": [
+        {
+          "name": "taskId",
+          "type": "string"
+        },
+        {
+          "name": "workerId",
+          "type": "string"
+        },
+        {
+          "name": "costSeconds",
+          "type": "integer",
+          "unit": "秒"
+        },
+        {
+          "name": "finishedAt",
+          "type": "timestamp"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "completed"
+          ]
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.close",
+          "relation": "ACCEPTS",
+          "from": "$.workerId",
+          "to": "$.taskId",
+          "validTo": "$.finishedAt"
+        },
+        {
+          "kind": "attribute.delta",
+          "entity": "worker",
+          "instance": "$.workerId",
+          "key": "finishCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "metric.observe",
+          "metric": "avgFinishMin",
+          "entity": "worker",
+          "instance": "$.workerId",
+          "value": "$.costSeconds",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "task",
+          "instance": "$.taskId",
+          "key": "status",
+          "value": "$.status",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "task",
+          "instance": "$.taskId",
+          "key": "costSeconds",
+          "value": "$.costSeconds",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "TASK_CANCELLED",
+      "label": "任务取消",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.taskId",
+        "$.reason"
+      ],
+      "payload": [
+        {
+          "name": "taskId",
+          "type": "string"
+        },
+        {
+          "name": "requesterId",
+          "type": "string"
+        },
+        {
+          "name": "reason",
+          "type": "enum",
+          "values": [
+            "requester",
+            "worker",
+            "timeout"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "cancelled"
+          ]
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "attribute.delta",
+          "entity": "requester",
+          "instance": "$.requesterId",
+          "key": "cancelCount",
+          "value": 1,
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "task",
+          "instance": "$.taskId",
+          "key": "status",
+          "value": "$.status",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    },
+    {
+      "key": "REVIEW_SUBMITTED",
+      "label": "提交评价",
+      "timeField": "$.occurredAt",
+      "idempotencyKey": [
+        "$.taskId",
+        "$.reviewerRole"
+      ],
+      "payload": [
+        {
+          "name": "taskId",
+          "type": "string"
+        },
+        {
+          "name": "reviewerRole",
+          "type": "enum",
+          "values": [
+            "requester",
+            "worker"
+          ]
+        },
+        {
+          "name": "reviewerId",
+          "type": "string"
+        },
+        {
+          "name": "workerId",
+          "type": "string"
+        },
+        {
+          "name": "stars",
+          "type": "integer"
+        },
+        {
+          "name": "punctual",
+          "type": "integer"
+        },
+        {
+          "name": "attitude",
+          "type": "integer"
+        },
+        {
+          "name": "occurredAt",
+          "type": "timestamp"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "relation.upsert",
+          "relation": "REVIEWS",
+          "from": "$.reviewerId",
+          "to": "$.taskId",
+          "validFrom": "$.occurredAt",
+          "properties": {
+            "stars": "$.stars"
+          }
+        },
+        {
+          "kind": "metric.observe",
+          "metric": "ratingScore",
+          "entity": "worker",
+          "instance": "$.workerId",
+          "value": "$.stars",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "task",
+          "instance": "$.taskId",
+          "key": "stars",
+          "value": "$.stars",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "task",
+          "instance": "$.taskId",
+          "key": "punctual",
+          "value": "$.punctual",
+          "observedAt": "$.occurredAt"
+        },
+        {
+          "kind": "attribute.set",
+          "entity": "task",
+          "instance": "$.taskId",
+          "key": "attitude",
+          "value": "$.attitude",
+          "observedAt": "$.occurredAt"
+        }
+      ]
+    }
+  ],
+  "attributes": [
+    {
+      "key": "budget",
+      "label": "任务预算",
+      "valueType": "number",
+      "unit": "元",
+      "aggregation": "last",
+      "owner": "task",
+      "pii": false
+    },
+    {
+      "key": "distanceKm",
+      "label": "任务距离",
+      "valueType": "number",
+      "unit": "公里",
+      "aggregation": "last",
+      "owner": "task",
+      "pii": false
+    },
+    {
+      "key": "urgeLevel",
+      "label": "紧急程度",
+      "valueType": "integer",
+      "aggregation": "last",
+      "owner": "task",
+      "pii": false
+    },
+    {
+      "key": "acceptCount",
+      "label": "累计接单数",
+      "valueType": "integer",
+      "aggregation": "count",
+      "owner": "worker",
+      "pii": false
+    },
+    {
+      "key": "finishCount",
+      "label": "累计完成数",
+      "valueType": "integer",
+      "aggregation": "count",
+      "owner": "worker",
+      "pii": false
+    },
+    {
+      "key": "cancelCount",
+      "label": "累计取消数",
+      "valueType": "integer",
+      "aggregation": "count",
+      "owner": "requester",
+      "pii": false
+    },
+    {
+      "key": "publishCount",
+      "label": "累计发布数",
+      "valueType": "integer",
+      "aggregation": "count",
+      "owner": "requester",
+      "pii": false
+    },
+    {
+      "key": "ratingScore",
+      "label": "信誉评分",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "worker",
+      "pii": false
+    },
+    {
+      "key": "avgRatingGiven",
+      "label": "平均给分",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "requester",
+      "pii": false
+    },
+    {
+      "key": "demandIndex",
+      "label": "技能需求热度",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "skill",
+      "pii": false
+    },
+    {
+      "key": "supplyGap",
+      "label": "区域供需缺口",
+      "valueType": "number",
+      "aggregation": "avg",
+      "owner": "area",
+      "pii": false
+    },
+    {
+      "key": "centerLng",
+      "label": "区域中心经度",
+      "valueType": "number",
+      "unit": "度",
+      "aggregation": "last",
+      "owner": "area",
+      "pii": false
+    },
+    {
+      "key": "centerLat",
+      "label": "区域中心纬度",
+      "valueType": "number",
+      "unit": "度",
+      "aggregation": "last",
+      "owner": "area",
+      "pii": false
+    },
+    {
+      "key": "acceptAt",
+      "label": "接单时间",
+      "valueType": "timestamp",
+      "aggregation": "last",
+      "owner": "task",
+      "pii": false
+    },
+    {
+      "key": "quotePrice",
+      "label": "报价",
+      "valueType": "number",
+      "unit": "元",
+      "aggregation": "last",
+      "owner": "task",
+      "pii": false
+    },
+    {
+      "key": "stars",
+      "label": "评价星级",
+      "valueType": "integer",
+      "aggregation": "avg",
+      "owner": "task",
+      "pii": false
+    },
+    {
+      "key": "punctual",
+      "label": "准时程度",
+      "valueType": "integer",
+      "aggregation": "avg",
+      "owner": "task",
+      "pii": false
+    },
+    {
+      "key": "attitude",
+      "label": "服务态度",
+      "valueType": "integer",
+      "aggregation": "avg",
+      "owner": "task",
+      "pii": false
+    },
+    {
+      "key": "level",
+      "label": "技能等级",
+      "valueType": "integer",
+      "aggregation": "max",
+      "owner": "worker",
+      "pii": false
+    },
+    {
+      "key": "costSeconds",
+      "label": "履约耗时",
+      "valueType": "integer",
+      "unit": "秒",
+      "aggregation": "avg",
+      "owner": "task",
+      "pii": false
+    },
+    {
+      "key": "status",
+      "label": "任务状态",
+      "valueType": "string",
+      "aggregation": "last",
+      "owner": "task",
+      "pii": false
+    },
+    {
+      "key": "lng",
+      "label": "取件经度",
+      "valueType": "number",
+      "unit": "度",
+      "aggregation": "last",
+      "owner": "task",
+      "pii": false
+    },
+    {
+      "key": "lat",
+      "label": "取件纬度",
+      "valueType": "number",
+      "unit": "度",
+      "aggregation": "last",
+      "owner": "task",
+      "pii": false
+    }
+  ],
+  "metrics": [
+    {
+      "key": "avgFinishMin",
+      "label": "平均完成时长",
+      "kind": "expression",
+      "inputs": [
+        "costSeconds"
+      ],
+      "expression": "costSeconds / 60",
+      "weight": 0.3
+    },
+    {
+      "key": "completionRate",
+      "label": "完成率",
+      "kind": "ratio",
+      "inputs": [
+        "finishCount",
+        "acceptCount"
+      ],
+      "expression": "finishCount / max(acceptCount, 1)",
+      "weight": 0.25
+    },
+    {
+      "key": "ratingScore",
+      "label": "信誉评分",
+      "kind": "weighted",
+      "inputs": [
+        "stars",
+        "punctual",
+        "attitude"
+      ],
+      "expression": "stars * 0.5 + punctual * 0.3 + attitude * 0.2",
+      "weight": 0.45
+    },
+    {
+      "key": "reliabilityScore",
+      "label": "接单可靠度",
+      "kind": "expression",
+      "inputs": [
+        "ratingScore",
+        "completionRate",
+        "avgFinishMin"
+      ],
+      "expression": "ratingScore * 0.5 + completionRate * 40 - min(avgFinishMin, 60) * 0.2"
+    }
+  ],
+  "rules": [
+    {
+      "key": "SLA_TIMEOUT",
+      "label": "接单超时未响应",
+      "kind": "threshold",
+      "inputs": [
+        "acceptAt"
+      ],
+      "expression": "now() - acceptAt > 900",
+      "severity": "high",
+      "cooldownHours": 1
+    },
+    {
+      "key": "LOW_RATING",
+      "label": "信誉低于阈值",
+      "kind": "threshold",
+      "inputs": [
+        "ratingScore"
+      ],
+      "expression": "ratingScore < 3.5",
+      "severity": "medium",
+      "cooldownHours": 24
+    },
+    {
+      "key": "CANCEL_RATE_HIGH",
+      "label": "取消率过高",
+      "kind": "score",
+      "inputs": [
+        "cancelCount",
+        "publishCount"
+      ],
+      "expression": "cancelCount / max(publishCount, 1) > 0.3",
+      "severity": "medium",
+      "cooldownHours": 24
+    },
+    {
+      "key": "SUPPLY_SHORTAGE",
+      "label": "区域运力不足",
+      "kind": "threshold",
+      "inputs": [
+        "supplyGap"
+      ],
+      "expression": "supplyGap < -0.5",
+      "severity": "low",
+      "cooldownHours": 6
+    }
+  ],
+  "views": [
+    {
+      "key": "taskBoard",
+      "label": "任务看板",
+      "kind": "list",
+      "entry": "task",
+      "fields": [
+        "budget",
+        "distanceKm",
+        "urgeLevel"
+      ]
+    },
+    {
+      "key": "dispatchGraph",
+      "label": "接单关系图",
+      "kind": "graph",
+      "entry": "worker",
+      "fields": [
+        "ratingScore",
+        "completionRate"
+      ],
+      "layer": "接单者-任务-技能"
+    },
+    {
+      "key": "workerProfile",
+      "label": "接单者档案",
+      "kind": "profile",
+      "entry": "worker",
+      "fields": [
+        "reliabilityScore",
+        "ratingScore",
+        "completionRate"
+      ]
+    }
+  ],
+  "privacy": {
+    "piiAttributes": [],
+    "mask": "none",
+    "crossSceneSharing": false
+  },
+  "limits": {
+    "maxNodesPerScene": 300000,
+    "eventRetentionDays": 180,
+    "queryMaxDepth": 3
+  },
+  "extensions": {
+    "bilateralMatching": {
+      "enabled": false,
+      "note": "任务挑人与人挑任务的候选集已由 REQUIRES/HAS_SKILL/SERVES 支撑，双段评分函数待接入"
+    },
+    "trustPropagation": {
+      "enabled": false,
+      "note": "信誉先验向量与时间衰减属于 P3 算法参数化，配置只留开关"
+    },
+    "spatioTemporalAnomaly": {
+      "enabled": false,
+      "note": "停留时长与绕行系数已可计算，异常分类模型未接入"
+    },
+    "multiTenant": {
+      "enabled": false,
+      "note": "租户由部署时的目录层级区分，文件内不出现租户字段"
+    },
+    "pluggablePositionSource": {
+      "enabled": false,
+      "note": "位置源在运行时配置 runtime.json 选择，场景文件不绑定来源"
+    }
+  }
+}

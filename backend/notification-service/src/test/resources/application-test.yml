@@ -1,0 +1,69 @@
+server:
+  port: 0
+
+# 测试专用的 JWT 密钥。
+#
+# 为什么不靠外部环境变量：campus-common 的 JwtTokenProvider 在密钥缺失时直接拒绝启动，
+# 而 mvn test 默认不带 JWT_SECRET，于是整个 Context 起不来、13 个用例全报
+# 「ApplicationContext failure threshold exceeded」——看起来像 13 个独立缺陷，
+# 实际只有一个原因，且与代码无关。测试要能独立跑起来，不该要求先 export 一串变量。
+#
+# 这个值只在测试 profile 生效，不会进产物：它不签发任何真实令牌，
+# 部署环境的密钥仍由 .env 注入（见 deploy/.env.full.example）。
+# campus.jwt.secret 只在这里补：主配置没有这一段，缺它时 campus-common 的
+# JwtTokenProvider 直接拒绝启动，整个 Context 起不来，13 个用例全报
+# 「ApplicationContext failure threshold exceeded」——看起来像 13 个独立缺陷，
+# 实际只有一个原因。测试要能独立跑起来，不该要求先 export 一串环境变量。
+#
+# 不在这里补 notify.jwt.secret：本文件下方已有 notify 段（第 48 行起）并自带默认值，
+# 再写一次会让 SnakeYAML 报 DuplicateKeyException，比缺密钥更难排查。
+campus:
+  jwt:
+    secret: test-only-secret-not-for-deployment-0123456789abcdef
+    issuer: campus-auth
+
+spring:
+  datasource:
+    # 自检用内存库，不依赖本机数据库。
+    # MODE=MySQL 是历史遗留：schema-notify.sql 当初是 MySQL 方言，靠这个模式才能在 H2 上执行。
+    # 脚本已改为 PostgreSQL 方言（IDENTITY / SMALLINT / TIMESTAMP），本模式对两种方言都兼容，
+    # 所以保留不改——改它会牵动排队、分页等其余语句的行为，与本次方言修复不是同一件事。
+    # 方言本身的守卫在 SchemaDialectTest：直接断言 SQL 文本不含 MySQL 专有写法，
+    # 不依赖 H2 能否"恰好"接受，避免再次出现"测试绿、部署挂"。
+    url: jdbc:h2:mem:notify_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-notify.sql
+  data:
+    redis:
+      # 测试期不连真实 Redis：UnreadService 内部已做异常降级到查库
+      host: 127.0.0.1
+      port: 16379
+      timeout: 200ms
+  kafka:
+    bootstrap-servers: localhost:19092
+
+notify:
+  ws:
+    max-connections: 5
+    heartbeat-timeout-ms: 60000
+    reaper-interval-ms: 60000
+  jwt:
+    secret: ${NOTIFY_JWT_SECRET:test-secret-key-for-hs256-must-be-32-bytes-long}
+    issuer: campus-auth
+  send:
+    internal-token: test-internal-token
+    email-enabled: false
+  kafka:
+    enabled: false
+  nacos:
+    server-addr: ""
+
+logging:
+  level:
+    root: WARN
+    com.campus.notify: INFO

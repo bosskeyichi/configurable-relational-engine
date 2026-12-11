@@ -1,0 +1,63 @@
+# 独立模块统一构建镜像（file-service / notification-service / analytics-service）
+#
+# 为什么需要它：这三个模块的 parent 是 spring-boot-starter-parent，不在
+# backend/pom-backend.xml 的聚合器里，不能用 Dockerfile.service 的
+# "-f pom-backend.xml -pl <module>" 方式构建。而 file-service 又依赖
+# campus-common / campus-common-web 的 1.0.0 构件，必须先 install 进本地仓库。
+#
+# 做法：先用 pom-backend.xml 构建并 install 两个公共模块，再单独构建目标模块。
+# 不用 "-am" 一次带完，是因为独立模块与聚合器不在同一棵 reactor 里。
+#
+# 用法：
+#   docker build -f backend/deploy/Dockerfile.standalone \
+#     --build-arg MODULE=file-service -t campus/file-service:1.0.0 .
+# 构建上下文必须是仓库根目录。
+ARG REGISTRY_MIRROR=docker.m.daocloud.io
+
+FROM ${REGISTRY_MIRROR}/library/maven:3.9-eclipse-temurin-17 AS build
+ARG MODULE
+WORKDIR /workspace
+ENV MAVEN_OPTS="-Dfile.encoding=UTF-8"
+
+# 阿里云 Maven 镜像（国内源，否则从 central 拉只有几 KB/s）
+COPY backend/settings.xml /workspace/backend/
+
+# 先拷公共模块 POM，让依赖层缓存生效
+COPY backend/pom-backend.xml /workspace/backend/
+COPY backend/campus-common/pom.xml /workspace/backend/campus-common/
+COPY backend/campus-common-web/pom.xml /workspace/backend/campus-common-web/
+COPY backend/api-gateway/pom.xml /workspace/backend/api-gateway/
+COPY backend/auth-service/pom.xml /workspace/backend/auth-service/
+COPY backend/user-service/pom.xml /workspace/backend/user-service/
+COPY backend/data-service/pom.xml /workspace/backend/data-service/
+# 不跑 dependency:go-offline：它要把整棵依赖树（含 test/dev scope）全部下完才继续，
+# notification-service 实测卡在这一步十几分钟。go-offline 只是预热缓存，
+# 跳过它直接 package，Maven 会按需下载真正需要的包，反而更快。
+# （file-service 同镜像已用同样路径构建成功，说明跳过不影响正确性。）
+
+COPY backend /workspace/backend
+# 公共模块必须先 install：独立模块以 1.0.0 版本引用它们，reactor 里没有就得从仓库取。
+# 连 parent 本身（campus-backend）一起装：campus-common 的 <parent> 指向它，
+# 只装子模块的话，下游解析 campus-common 时会找不到 campus-backend:pom 而报 absent。
+# --mount=type=cache 复用 Maven 本地仓库，避免每个服务各下一遍依赖（见 Dockerfile.service 说明）
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s backend/settings.xml -f backend/pom-backend.xml -DskipTests -q -N install \
+ && mvn -B -s backend/settings.xml -f backend/pom-backend.xml -DskipTests -q -pl campus-common,campus-common-web install
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s backend/settings.xml -f backend/${MODULE}/pom.xml -DskipTests -q package \
+    && cp /workspace/backend/${MODULE}/target/${MODULE}.jar /workspace/app.jar
+
+FROM ${REGISTRY_MIRROR}/library/eclipse-temurin:17-jre-jammy
+LABEL maintainer="campus-talent-platform / T5 deploy"
+ENV TZ=Asia/Shanghai \
+    JAVA_TOOL_OPTIONS="-Xms128m -Xmx320m -Duser.timezone=Asia/Shanghai -Dfile.encoding=UTF-8"
+WORKDIR /app
+
+# healthcheck 需要 curl
+RUN apt-get update && apt-get install -y --no-install-recommends curl tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /workspace/app.jar /app/app.jar
+
+EXPOSE 8087 8088 8089
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_TOOL_OPTIONS -jar /app/app.jar"]

@@ -1,0 +1,36 @@
+# graph-service 镜像（T5 部署编排）
+#
+# 为什么不直接用 backend/graph-service/Dockerfile：
+#   1) 那个 Dockerfile 的 context 必须是模块目录（只 COPY settings.xml/pom.xml/src），
+#      与其余服务"context=仓库根"的约定不一致，compose 里要写两套 context；
+#   2) 它把基础镜像写死成 maven:3.9-... 与 eclipse-temurin:...，没走 REGISTRY_MIRROR，
+#      国内环境拉取会卡住——而加速前缀正是本仓库其余镜像的既有约定。
+#
+# 构建上下文：仓库根目录。
+#   docker build -f backend/deploy/Dockerfile.graph -t campus/graph-service:1.0.0 .
+ARG REGISTRY_MIRROR=docker.m.daocloud.io
+
+FROM ${REGISTRY_MIRROR}/library/maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /build
+ENV MAVEN_OPTS="-Dfile.encoding=UTF-8"
+
+# 镜像源：优先用仓库内的阿里云 settings，缺失时退回默认（settings.xml 是可选优化，不是硬依赖）
+COPY backend/graph-service/pom.xml ./pom.xml
+COPY backend/graph-service/settings.xml ./settings.xml
+# 不跑 dependency:go-offline：它要把整棵依赖树全部下完才继续，实测卡十几分钟。
+# 跳过它直接 package，Maven 按需下载真正用到的包，更快且不影响产物。
+
+COPY backend/graph-service/src ./src
+RUN --mount=type=cache,target=/root/.m2 \
+    sh -c 'mvn -B -q -s settings.xml -DskipTests package || mvn -B -q -DskipTests package'
+
+FROM ${REGISTRY_MIRROR}/library/eclipse-temurin:17-jre-jammy
+LABEL maintainer="campus-talent-platform / T5 deploy"
+ENV TZ=Asia/Shanghai \
+    JAVA_OPTS="-Xms256m -Xmx512m -XX:+UseG1GC -Duser.timezone=Asia/Shanghai -Dfile.encoding=UTF-8"
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends curl tzdata \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /build/target/graph-service.jar /app/graph-service.jar
+EXPOSE 8084
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/graph-service.jar"]

@@ -1,0 +1,39 @@
+# 统一编辑器行为，避免不同人改出不同的空白与缩进
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# Java 按四空格，与现有代码一致
+[*.java]
+indent_size = 4
+
+# SQL 按四空格，长语句更好读
+[*.sql]
+indent_size = 4
+
+# 脚本与配置保持两空格
+[*.{yml,yaml,json,js,vue,ts,mjs,css,html}]
+indent_size = 2
+
+# Markdown 保留行尾空格（两个空格表示换行）
+[*.md]
+trim_trailing_whitespace = false
+
+# Shell 脚本必须 LF
+[*.sh]
+end_of_line = lf
+
+# 二进制文件不设缩进
+[*.{png,jpg,jpeg,gif,ico,pdf,pptx,docx,xlsx,zip,jar}]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset
+indent_size = unset

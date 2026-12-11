@@ -1,0 +1,52 @@
+# analytics-service 镜像
+#
+# 单独一个 Dockerfile 而不是复用 Dockerfile.standalone：analytics-service 的 parent
+# 是 spring-boot-starter-parent，且不依赖 campus-common，不需要先 install 公共模块。
+# 套用统一模板会多跑一次无用的 install，构建时间翻倍。
+#
+# 用法（构建上下文必须是仓库根目录）：
+#   docker build -f backend/deploy/Dockerfile.analytics -t campus/analytics-service:1.0.0 .
+ARG REGISTRY_MIRROR=docker.m.daocloud.io
+
+FROM ${REGISTRY_MIRROR}/library/maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /workspace
+ENV MAVEN_OPTS="-Dfile.encoding=UTF-8"
+
+# 阿里云 Maven 镜像（国内源）
+COPY backend/settings.xml /workspace/settings.xml
+
+# analytics-service 依赖 campus-common，而它的 parent（campus-backend）也必须
+# 先 install 进本地仓库——否则 Maven 解析 campus-common 时会去找
+# campus-backend:pom:1.0.0 而报 absent。
+# pom-backend.xml 声明 6 个模块，缺一个 pom 就 "Child module does not exist"，
+# 所以 4 个不参与编译的业务模块 pom 也要 COPY 进来。
+COPY backend/pom-backend.xml /workspace/pom-backend.xml
+COPY backend/campus-common/pom.xml /workspace/campus-common/pom.xml
+COPY backend/campus-common-web/pom.xml /workspace/campus-common-web/pom.xml
+COPY backend/api-gateway/pom.xml /workspace/api-gateway/pom.xml
+COPY backend/auth-service/pom.xml /workspace/auth-service/pom.xml
+COPY backend/user-service/pom.xml /workspace/user-service/pom.xml
+COPY backend/data-service/pom.xml /workspace/data-service/pom.xml
+COPY backend/campus-common/src /workspace/campus-common/src
+COPY backend/campus-common-web/src /workspace/campus-common-web/src
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s settings.xml -q -N -f pom-backend.xml install -DskipTests \
+ && mvn -B -s settings.xml -q -pl campus-common,campus-common-web -f pom-backend.xml install -DskipTests
+
+COPY backend/analytics-service/pom.xml /workspace/analytics-service/pom.xml
+RUN mvn -B -s settings.xml -q dependency:go-offline || true
+COPY backend/analytics-service/src /workspace/analytics-service/src
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -s settings.xml -q -f analytics-service/pom.xml -DskipTests package \
+ && cp /workspace/analytics-service/target/analytics-service.jar /workspace/app.jar
+
+FROM ${REGISTRY_MIRROR}/library/eclipse-temurin:17-jre-jammy
+LABEL maintainer="campus-talent-platform / T5 deploy"
+ENV TZ=Asia/Shanghai \
+    JAVA_TOOL_OPTIONS="-Xms128m -Xmx320m -Duser.timezone=Asia/Shanghai -Dfile.encoding=UTF-8"
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends curl tzdata \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /workspace/app.jar /app/app.jar
+EXPOSE 8089
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_TOOL_OPTIONS -jar /app/app.jar"]

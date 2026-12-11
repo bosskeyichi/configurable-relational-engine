@@ -1,0 +1,235 @@
+{
+  "sceneId": "campus",
+  "dataAsOf": "2026-11-20T23:59:59+08:00",
+  "seed": 20260101,
+  "note": "演示数据，只用于配置加载校验与页面演示，字段取值与真实统计无关",
+  "entities": [
+    {
+      "type": "student",
+      "id": "20210001",
+      "attributes": {
+        "gpa": 3.62,
+        "consumeAvg7d": 21.5,
+        "borrowCount30d": 4,
+        "attendRate": 0.94
+      }
+    },
+    {
+      "type": "student",
+      "id": "20210002",
+      "attributes": {
+        "gpa": 2.18,
+        "consumeAvg7d": 7.4,
+        "borrowCount30d": 0,
+        "attendRate": 0.55
+      }
+    },
+    {
+      "type": "student",
+      "id": "20210003",
+      "attributes": {
+        "gpa": 3.05,
+        "consumeAvg7d": 15.2,
+        "borrowCount30d": 1,
+        "attendRate": 0.81
+      }
+    },
+    {
+      "type": "course",
+      "id": "3001",
+      "attributes": {
+        "credit": 3,
+        "difficulty": 2.8
+      }
+    },
+    {
+      "type": "course",
+      "id": "3002",
+      "attributes": {
+        "credit": 2,
+        "difficulty": 3.6
+      }
+    },
+    {
+      "type": "teacher",
+      "id": "7001",
+      "attributes": {}
+    },
+    {
+      "type": "club",
+      "id": "9001",
+      "attributes": {
+        "memberCount": 46
+      }
+    },
+    {
+      "type": "dorm",
+      "id": "1101",
+      "attributes": {}
+    },
+    {
+      "type": "dept",
+      "id": "12",
+      "attributes": {}
+    },
+    {
+      "type": "major",
+      "id": "40",
+      "attributes": {}
+    }
+  ],
+  "relations": [
+    {
+      "type": "TAKES",
+      "from": {
+        "type": "student",
+        "id": "20210001"
+      },
+      "to": {
+        "type": "course",
+        "id": "3001"
+      },
+      "validFrom": "2026-09-01T08:00:00+08:00",
+      "properties": {
+        "score": 88
+      }
+    },
+    {
+      "type": "TAKES",
+      "from": {
+        "type": "student",
+        "id": "20210002"
+      },
+      "to": {
+        "type": "course",
+        "id": "3002"
+      },
+      "validFrom": "2026-09-01T08:00:00+08:00",
+      "properties": {
+        "score": 61
+      }
+    },
+    {
+      "type": "TEACHES",
+      "from": {
+        "type": "teacher",
+        "id": "7001"
+      },
+      "to": {
+        "type": "course",
+        "id": "3001"
+      },
+      "properties": {}
+    },
+    {
+      "type": "JOINS",
+      "from": {
+        "type": "student",
+        "id": "20210001"
+      },
+      "to": {
+        "type": "club",
+        "id": "9001"
+      },
+      "validFrom": "2026-03-05T14:00:00+08:00",
+      "properties": {}
+    },
+    {
+      "type": "LIVES_IN",
+      "from": {
+        "type": "student",
+        "id": "20210001"
+      },
+      "to": {
+        "type": "dorm",
+        "id": "1101"
+      },
+      "properties": {}
+    },
+    {
+      "type": "ROOMMATE",
+      "from": {
+        "type": "student",
+        "id": "20210001"
+      },
+      "to": {
+        "type": "student",
+        "id": "20210003"
+      },
+      "properties": {}
+    },
+    {
+      "type": "BELONGS_TO",
+      "from": {
+        "type": "student",
+        "id": "20210002"
+      },
+      "to": {
+        "type": "major",
+        "id": "40"
+      },
+      "properties": {}
+    },
+    {
+      "type": "IN_DEPT",
+      "from": {
+        "type": "course",
+        "id": "3001"
+      },
+      "to": {
+        "type": "dept",
+        "id": "12"
+      },
+      "properties": {}
+    },
+    {
+      "type": "PREREQUISITE",
+      "from": {
+        "type": "course",
+        "id": "3002"
+      },
+      "to": {
+        "type": "course",
+        "id": "3001"
+      },
+      "properties": {}
+    }
+  ],
+  "events": [
+    {
+      "type": "ENROLL",
+      "payload": {
+        "studentId": 20210001,
+        "courseId": 3001,
+        "term": "2026-2027-1",
+        "score": 88,
+        "occurredAt": "2026-09-01T08:00:00+08:00"
+      }
+    },
+    {
+      "type": "BORROW_BOOK",
+      "payload": {
+        "studentId": 20210001,
+        "borrowId": "B-20261118-0042",
+        "occurredAt": "2026-11-18T10:12:00+08:00"
+      }
+    },
+    {
+      "type": "CANTEEN_CONSUME",
+      "payload": {
+        "studentId": 20210002,
+        "txnId": "T-20261120-1180",
+        "amount": 6.8,
+        "occurredAt": "2026-11-20T12:04:00+08:00"
+      }
+    },
+    {
+      "type": "JOIN_CLUB",
+      "payload": {
+        "studentId": 20210003,
+        "clubId": 9001,
+        "occurredAt": "2026-10-09T19:30:00+08:00"
+      }
+    }
+  ]
+}

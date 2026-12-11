@@ -1,0 +1,53 @@
+{
+  "name": "campus-talent-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "个人关系智能引擎 · Vue3 前端（学生端 / 管理后台 / 数据大屏）",
+  "type": "module",
+  "packageManager": "pnpm@10.26.0",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "dev:lan": "vite --host 0.0.0.0 --port 5173",
+    "build": "node scripts/build.mjs",
+    "build:raw": "vite build",
+    "preview": "vite preview --port 4173",
+    "preview:lan": "vite preview --port 4173 --host 0.0.0.0",
+    "check": "node scripts/check-contract.mjs",
+    "check:nginx": "node scripts/check-nginx.mjs",
+    "check:scene": "node scripts/check-scene-panel.mjs",
+    "check:sfc": "node scripts/check-sfc.mjs",
+    "check:accept": "node scripts/check-accept-flow.mjs",
+    "check:audit": "node scripts/check-audit-view.mjs",
+    "check:starmap": "node scripts/check-starmap.mjs",
+    "check:design": "node scripts/check-design-gate.mjs",
+    "check:motion": "node scripts/check-motion-gate.mjs",
+    "check:ui": "node scripts/check-ui.mjs",
+    "check:starmap-ui": "node scripts/check-starmap-ui.mjs",
+    "check:roles": "node scripts/check-roles.mjs",
+    "check:recommend": "node scripts/check-recommend-admin.mjs",
+    "check:scene-switch": "node scripts/check-scene-switch.mjs",
+    "check:order": "node scripts/check-order-flow.mjs",
+    "scene:switch": "node scripts/switch-scene.mjs",
+    "test": "node --test test/*.test.mjs",
+    "verify": "pnpm run test && pnpm run check && pnpm run check:nginx && pnpm run check:scene && pnpm run check:sfc && pnpm run check:accept && pnpm run check:audit && pnpm run check:design && pnpm run check:starmap && pnpm run build"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "2.3.1",
+    "@vueuse/core": "11.0.0",
+    "axios": "1.7.7",
+    "dayjs": "1.11.13",
+    "echarts": "5.5.1",
+    "element-plus": "2.8.4",
+    "gsap": "^3.15.1",
+    "motion-v": "^2.13.0",
+    "pinia": "2.2.4",
+    "three": "^0.169.0",
+    "vue": "3.5.11",
+    "vue-router": "4.4.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "5.1.4",
+    "playwright": "^1.65.1",
+    "vite": "5.4.8"
+  }
+}

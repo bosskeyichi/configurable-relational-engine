@@ -1,0 +1,79 @@
+# Docker 部署专用的路由覆盖。
+#
+# application.yml 的路由全部用 lb://服务名，依赖 Spring Cloud LoadBalancer
+# 到注册中心取实例。本栈按 ADR 的取舍不启用 Nacos 注册中心（服务间寻址走
+# Docker 内网 DNS，服务名即主机名），LoadBalancer 拿不到实例列表，网关对所有
+# 后端一律返回 503 Service Unavailable，表现为「首页能开、所有接口都挂」。
+#
+# 这里把同一批路由改成 http://服务名:端口 直连，绕开服务发现。
+# id 与 predicates 与主配置逐条对应（含三条管理前缀前置路由，顺序即优先级）。
+# 用 profile 而不是改主配置：本地与自检档仍按 lb:// 跑，不受影响。
+spring:
+  cloud:
+    gateway:
+      routes:
+        # 网关自身的 actuator 直通。nginx 把 /api/ 整体反代到网关，而路由按
+        # /api/auth/** 这类前缀匹配，不包含 /api/actuator/**，于是运维探针
+        # 访问 /api/actuator/health 拿到 404——看起来像「nginx 反代没到网关」，
+        # 实际只是网关没有这条路由。放在最前，避免被后面的通配前缀吞掉。
+        - id: gateway-self-actuator
+          uri: http://127.0.0.1:8080
+          predicates:
+            - Path=/api/actuator/**
+          filters:
+            - RewritePath=/api/actuator/(?<seg>.*), /actuator/${seg}
+        - id: realtime-service-admin-docker
+          uri: http://realtime-service:8085
+          predicates:
+            - Path=/api/admin/realtime/**
+        - id: notification-service-admin-docker
+          uri: http://notification-service:8087
+          predicates:
+            - Path=/api/admin/notify/**
+        - id: user-service-portrait-admin-docker
+          uri: http://user-service:8082
+          predicates:
+            - Path=/api/admin/portrait/**
+        - id: auth-service-docker
+          uri: http://auth-service:8081
+          predicates:
+            - Path=/api/auth/**,/api/admin/**
+        - id: user-service-docker
+          uri: http://user-service:8082
+          predicates:
+            - Path=/api/users/**
+        - id: graph-service-docker
+          uri: http://graph-service:8084
+          predicates:
+            - Path=/api/graph/**
+        - id: data-service-docker
+          uri: http://data-service:8083
+          predicates:
+            - Path=/api/data/**
+        - id: realtime-service-docker
+          uri: http://realtime-service:8085
+          predicates:
+            - Path=/api/realtime/**,/api/admin/realtime/**
+        # 报告接口必须排在 ai-service 之前：网关按列表顺序匹配，
+        # 放在 /api/ai/** 之后这两个路径会被 ai-service 抢走（那里已经没有这两个控制器了），
+        # 表现是「报告 404」而 NL2SQL 一切正常。
+        - id: ai-report-service-docker
+          uri: http://ai-report-service:8090
+          predicates:
+            - Path=/api/ai/portrait/**,/api/ai/weekly-report/**
+        - id: ai-service-docker
+          uri: http://ai-service:8086
+          predicates:
+            - Path=/api/ai/**
+        - id: notification-service-docker
+          uri: http://notification-service:8087
+          predicates:
+            - Path=/api/notify/**,/ws/**
+        - id: file-service-docker
+          uri: http://file-service:8088
+          predicates:
+            - Path=/api/files/**
+        - id: analytics-service-docker
+          uri: http://analytics-service:8089
+          predicates:
+            - Path=/api/analytics/**

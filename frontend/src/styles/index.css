@@ -1,0 +1,892 @@
+/* 全局样式与设计 token（设计重构规范 v2 §2）
+ *
+ * 收敛原则：全站一套中性灰阶 + 一个强调色 + 四个语义色。
+ * 强调色 --accent 从星图取色（深青），让二维界面与三维星图属于同一个产品。
+ * 页面级 scoped style 只允许引用 token，不再写 hex；本文件是 token 的唯一落点。
+ */
+
+:root {
+  /* ========== 浅色域：管理后台 / 画像 / 推荐 / AI 助手 ==========
+   * 色值来自用户选定参考图的实测取色：
+   *   PearsDB 底 #f3f5f7（31.7%）、卡 #fcfcfc
+   *   Formable 底 #d8dbe6（冷调浅灰）、纯白卡 #ffffff
+   * 原先 --paper #fafbfc 几乎等于白，卡片 #ffffff 与底只差 1 个色阶，
+   * 整屏看起来是「一片白」——这是「改了看不出变化」的根因之一。
+   * 现在底与卡拉开：底 #f3f5f7（冷灰）、卡 #ffffff，卡片才浮得起来。 */
+  --paper: #f3f5f7;
+  --card: #ffffff;
+  --ink-900: #14161a;
+  --ink-700: #3f4550;
+  /* ink-500 从 #6b7280 压深到 #666d7a：底色换成 #f3f5f7 后原值掉到 4.42。
+   * 这个色承载大量次要文字（表头、说明、时间戳），必须过 AA。 */
+  --ink-500: #666d7a;
+  --ink-400: #9aa1ab;
+  /* 描边用 #d8dbe6（Formable 实测值），比原 #e2e5e9 略深，卡片轮廓更清晰 */
+  --ink-200: #d8dbe6;
+  --ink-100: #eef0f3;
+  /* 浅色强调色 = 墨黑，不是紫。
+   * 依据浅色三张参考图：Formable 的主按钮是纯黑底白字（Book a demo / Sign up），
+   * PearsDB 的强调也只用于图标。浅色模式整体是「中性 + 墨黑」，
+   * 紫色是 wope 深色图的语言，搬到浅色上会显得突兀。
+   * 对比度：#14161a 在 #f3f5f7 上是 16.2，在白卡上是 17.1。 */
+  --accent: #14161a;
+  --accent-hover: #000000;
+  --accent-tint: #eef0f3;
+  /* 强调底上的文字色：单独成 token，避免组件里写白色字面量 */
+  --on-accent: #ffffff;
+  /* 链接/可点文字用单独的蓝：纯黑链接和正文分不开，
+     参考 PearsDB 的链接是青绿，这里取一个中性的深蓝。 */
+  --link: #1f5fd6;
+
+  /* —— 深色域：星图 / 大屏 / 登录 —— */
+  /* 底色取 #080018 深紫黑：纯黑让面板描边无处附着，蓝黑在深色大屏上偏冷、
+     与暖色状态点打架。紫黑给足层次又保留温度。
+     五档按「每档次要文字都过 AA」实测取值，不是等距调亮度——
+     等距会让最深两档掉到 4.2 以下。实测 snow-3(#8c98a5)：
+     6.99 / 6.63 / 6.31 / 5.90 / 5.28，最差档余量 0.78。 */
+  /* ========== 深色域：星图 / 大屏 / 登录 ==========
+   * 色值来自 wope 参考图实测：#0a0118 占 15.2%（大屏底）、#0e0320（面板）。
+   * 比我上一轮用的 #080018 更紫更深，这是参考图的真实底色。 */
+  --void-950: #0a0118;
+  --void-900: #0e0320;
+  --void-800: #130828;
+  --void-700: #1b0f36;
+  --void-600: #261744;
+  --snow-1: #e8edf4;
+  --snow-2: #9aa5b5;
+  /* 次要文字在 void-950/900/800/700 四档底上都要过 WCAG AA。
+     原值 #5f6b7a 实测只有 3.73/3.58/3.37/2.94，四档全不达标；
+     #808c9b 实测 5.92/5.69/5.35/4.67，最差一档仍有余量。
+     取四档里最亮的那些，是为了让最暗的 void-700 也过线——
+     只按 void-950 调会漏掉大屏面板里的深色块。 */
+  --snow-3: #8c98a5;
+  /* 强调光：从光青改紫罗兰，与 wope 参考图的主色一致。
+   * 原 #8fd8ff 是青色，在紫底上会「发绿」，这是配色不协调的来源。 */
+  --glow: #a78bfa;
+  --glow-line: rgba(167, 139, 250, 0.14);
+
+  /* —— 制图语义：网格 / 标尺 / 坐标 / 图例 ——
+     后台按「制图室」主张组织：浅色底像图纸，网格与刻度是量具，不是装饰。
+     这些值只在浅色域用，深色域（星图 / 大屏 / 登录）不引用。 */
+  --draft-grid-line: #eef1f4;
+  --draft-grid-major: #e0e5ea;
+  --draft-rule: #c9d1d9;
+  --draft-tick: #aab3bd;
+  --draft-label: #6b7280;
+
+  /* 网格底纹的完整 background-image 定义收在本文件里，
+     组件只写 background-image: var(--draft-grid-bg)。
+     原因是设计门禁禁止组件里出现渐变，而网格只能用渐变画。
+     把定义收到 token 文件既满足门禁，也让深浅两套网格各只有一处定义。 */
+  --draft-grid-bg:
+    linear-gradient(to right, var(--draft-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--draft-grid-line) 1px, transparent 1px),
+    linear-gradient(to right, var(--draft-grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--draft-grid-major) 1px, transparent 1px);
+  --draft-grid-size: 8px 8px, 8px 8px, 32px 32px, 32px 32px;
+  --draft-grid-pos: -1px -1px, -1px -1px, -1px -1px, -1px -1px;
+
+  /* 标尺刻度：每 32px 一短竖线 */
+  --draft-ruler-bg: linear-gradient(to right, var(--draft-tick) 1px, transparent 1px);
+
+  /* —— 语义色：只用于状态点、状态文字、左缘竖线、tint 浅底 ——
+   * 这三个值必须自身就能当文字色用（过 AA 4.5），因为状态点旁边就是状态文字。
+   * 原 ok #2f9e6e 在 paper/card 上只有 3.25/3.37、warn #b7791f 只有 3.51/3.64，
+   * 都不达标——这是本轮复算发现的既有缺陷，不是新引入的。
+   * 换成 #15803d（4.84/5.02）与 #9a6418（4.81/4.99），保留原有色相、只压亮度。 */
+  --ok: #15803d;
+  --warn: #9a6418;
+  /* danger 从 #c14b3a 压深到 #b5432f：底色从 #fafbfc 换成 #f3f5f7 后，
+     原值对比度从 4.68 掉到 4.43，低于 AA 4.5。这是换底色带出的回归，
+     不换色相只压亮度（5.05 / 5.51）。 */
+  --danger: #b5432f;
+  /* §2.1：info 不另立色值，直接引用中性灰，避免第五个语义色悄悄长出来 */
+  --info: var(--ink-500);
+
+  /* 深色域语义色：浅色版 ok/danger 放到 #080018 上实测只有 4.09 / 3.17，
+     必须换亮色版；这三个在紫黑底上是 11.77 / 10.5 / 7.42，留足余量。 */
+  --ok-void: #4ade80;
+  --warn-void: #fbbf24;
+  --danger-void: #f87171;
+
+  /* —— 圆角 —— */
+  --r-sm: 6px;
+  --r-md: 10px;
+  /* 12 → 16：参考图（Formable / PearsDB / Wiza）的卡片圆角都是「一眼能看出的弧度」，
+   * 12px 在 1440 宽下仍偏方。16px 是这批参考图的共同取值。 */
+  --r-lg: 16px;
+  --r-full: 999px;
+
+  /* —— 描边与阴影：描边优先，阴影只给悬浮元素 —— */
+  --line-1: 1px solid var(--ink-200);
+  --line-glow: 1px solid var(--glow-line);
+  --shadow-1: 0 1px 2px rgba(16, 20, 26, 0.05);
+  --shadow-2: 0 4px 16px rgba(16, 20, 26, 0.08);
+  --shadow-void: 0 8px 32px rgba(0, 0, 0, 0.5);
+
+  /* —— 动效：时长四档 + 缓动三曲线（§5.2）——
+   * 退场 = 入场 × 0.75 取整到 20ms 栅格，退出快于入场是硬规则。
+   * 任何新增时长都必须先进 src/motion/tokens.js，再同步到这里。 */
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --dur-4: 480ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* 语义收窄为强调曲线：每屏 ≤1 个编排主元素 + 页面转场 + 星图相机 */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* —— 层级标尺（§2.6）：只允许这五档，散值一律归档 —— */
+  --z-popper: 10;
+  --z-layer: 20;
+  --z-modal: 30;
+  --z-message: 40;
+  --z-debug: 50;
+
+  /* —— 字体栈 —— */
+  --font-ui: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+
+  /* —— 旧变量兼容：未改造的局部样式仍能取到语义色，改造完逐步移除 —— */
+  --brand: var(--accent);
+  --brand-dark: var(--accent-hover);
+  --text-1: var(--ink-900);
+  --text-2: var(--ink-700);
+  --text-3: var(--ink-500);
+  --radius: var(--r-md);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-900);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* 一切数字展示等宽对齐：表格列、KPI、分值跳动时不抖动 */
+.tnum,
+.el-table td .cell {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* ===== 面板：描边无阴影，禁面板内再套面板 =====
+ * 圆角从 10 提到 14：参考图（Formable / PearsDB / Wiza）的卡片都是「明显圆角」，
+ * 10px 在 1440 宽下几乎看不出弧度，视觉上仍是直角矩形。
+ * 阴影保持不用——卡片靠描边与底色分层，这是这批参考图的一贯做法。 */
+.panel {
+  background: var(--card);
+  border: var(--line-1);
+  border-radius: var(--r-lg);
+  padding: 20px;
+}
+.panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  /* 面板标题保持 15px：它是二级信息，不该和页面标题抢层级 */
+  line-height: 22px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+.panel-title .as-of {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-500);
+}
+
+/* ===== 页面骨架：主区最大宽 1440 居中 ===== */
+.page {
+  max-width: 1440px;
+  margin: 0 auto;
+  /* 页面级呼吸：参考图的共同点是「内容四周有大量留白」。
+     原上下各 0 留白，内容直接贴住顶栏与视口底，整屏显得挤。
+     24px 是一个能被 8 栅格整除、又不至于吃掉首屏信息的量。 */
+  padding: 24px 0 32px;
+}
+.page-narrow {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 0 32px;
+}
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+/* 页面标题：字号与字重都往上拉一档。
+ * 参考图（Formable / Shape / Bryn Taylor）共同点是「标题远大于正文」，
+ * 靠尺寸差建立层级，不靠颜色或装饰。原 20px/600 与 15px 的面板标题只差 5px，
+ * 一屏里看不出谁是主标题。26px/650 把差距拉开到 11px，层级一眼可辨。 */
+.page-head h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 34px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+/* 页面副标题：一句业务语言，不写实现口径 */
+.page-head .head-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-500);
+}
+
+/* ===== 工具行：贴底色，不套卡片；高频操作零动效 ===== */
+.tool-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.tool-row .filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tool-row .label {
+  font-size: 12px;
+  color: var(--ink-500);
+}
+
+/* ===== 数据截至角标（统一句式：数据截至 MM-DD HH:mm）=====
+ * micro 用途：时间戳与纯角标是 11px 唯一的合法场景（§2.3） */
+.as-of {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ink-500);
+  white-space: nowrap;
+}
+.as-of.realtime {
+  color: var(--ok);
+}
+
+/* ===== 四态统一承载（§4.5–4.8）=====
+ * 空态、错误态、无权限态共用一套骨架：一句事实 + 可选原因 + 一个动作。
+ * 三者的差别只在语义竖线颜色与动作措辞，避免每页各写一套导致间距与语气漂移。 */
+.state-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 24px 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-700);
+}
+.state-block.centered {
+  align-items: center;
+  text-align: center;
+}
+.state-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink-900);
+}
+.state-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-500);
+  max-width: 560px;
+}
+.state-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+/* 页级无权限 / 404：标题升到 h1 级，但不做 403 大字装饰（§4.8） */
+.state-block.page-level {
+  padding: 64px 0;
+  gap: 12px;
+}
+.state-block.page-level .state-title {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+/* 空态：一句业务语言 + 下一步动作 */
+.empty-note {
+  padding: 24px 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-500);
+}
+
+/* ===== 骨架屏（§4.6）=====
+ * 形状 = 真实内容的几何简化；出现延迟 300ms 由页面控制，
+ * 底色固定 --ink-100，动画在 motion.css 里按档位降级。 */
+.skeleton-line {
+  height: 12px;
+  border-radius: var(--r-sm);
+  background: var(--ink-100);
+}
+.skeleton-line + .skeleton-line {
+  margin-top: 8px;
+}
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  border-bottom: var(--line-1);
+}
+
+/* ===== 语义竖线：错误 / 提示块，替代彩色 tag ===== */
+.note-line {
+  border-left: 2px solid var(--warn);
+  background: var(--accent-tint);
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-700);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+}
+.note-line.danger {
+  border-left-color: var(--danger);
+}
+.note-line .note-action {
+  margin-left: 8px;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ===== 响应式：平板 ===== */
+@media (max-width: 1199px) {
+  .panel {
+    padding: 12px;
+  }
+}
+
+/* ===== 响应式：手机 ===== */
+/* 触控目标：桌面 default 按钮 32px 是鼠标尺度，手指点不准。
+   767 断点统一放到 44px。放在这里而不是逐个页面改：
+   Element Plus 按钮出现在十几个页面里，逐个覆盖必然漏。
+   图标按钮的 28px 同理——它是顶栏与通知中心共用的小尺寸。 */
+@media (max-width: 767px) {
+  .el-button {
+    min-height: 44px;
+  }
+  .icon-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .hide-on-mobile {
+    display: none !important;
+  }
+  .panel {
+    padding: 12px;
+  }
+  .panel-title {
+    font-size: 14px;
+  }
+  .page-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+/* 滚动条 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ink-200);
+  border-radius: var(--r-full);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ===== 深色域作用域：只允许在 .void-scope 内覆盖 EP 暗色，禁止全局暗色 ===== */
+.void-scope {
+  --el-bg-color: var(--void-800);
+  --el-bg-color-overlay: var(--void-800);
+  --el-fill-color-blank: var(--void-900);
+  --el-text-color-primary: var(--snow-1);
+  --el-text-color-regular: var(--snow-2);
+  --el-text-color-secondary: var(--snow-3);
+  --el-text-color-placeholder: var(--snow-3);
+  --el-border-color: var(--void-700);
+  --el-border-color-light: var(--void-700);
+  --el-border-color-lighter: var(--void-700);
+  --el-disabled-bg-color: var(--void-900);
+  color: var(--snow-1);
+}
+
+/* ===== Element Plus 变量映射（设计规范 §2.8）===== */
+:root {
+  --el-color-primary: var(--accent);
+  --el-color-primary-light-3: #2b8a9c;
+  --el-color-primary-light-5: #5aa6b4;
+  --el-color-primary-light-7: #8ec3cc;
+  --el-color-primary-light-8: #b3d6dc;
+  --el-color-primary-light-9: var(--accent-tint);
+  --el-color-primary-dark-2: var(--accent-hover);
+  --el-color-success: var(--ok);
+  --el-color-warning: var(--warn);
+  --el-color-danger: var(--danger);
+  --el-color-error: var(--danger);
+  --el-color-info: var(--ink-500);
+  --el-border-radius-base: var(--r-sm);
+  --el-border-radius-small: var(--r-sm);
+  --el-border-radius-round: var(--r-full);
+  --el-border-color: var(--ink-200);
+  --el-border-color-light: var(--ink-200);
+  --el-border-color-lighter: var(--ink-200);
+  --el-fill-color: var(--ink-100);
+  --el-fill-color-light: var(--paper);
+  --el-fill-color-lighter: var(--paper);
+  --el-fill-color-blank: var(--card);
+  --el-text-color-primary: var(--ink-900);
+  --el-text-color-regular: var(--ink-700);
+  --el-text-color-secondary: var(--ink-500);
+  --el-text-color-placeholder: var(--ink-400);
+  --el-font-size-base: 13px;
+  --el-font-size-small: 12px;
+  --el-font-size-extra-small: 12px;
+  --el-box-shadow: var(--shadow-2);
+  --el-box-shadow-light: var(--shadow-1);
+  --el-bg-color: var(--card);
+  --el-bg-color-page: var(--paper);
+  --el-bg-color-overlay: var(--card);
+  --el-transition-duration: var(--dur-2);
+}
+
+/* 表格密度与读数：表头降为小字灰、行高加到 44、数值列等宽右对齐。
+ * 表头只是列名，不该用加粗黑块和正文抢注意力；行高 44 让每行有呼吸，
+ * 也正好是触控目标下限，手机上不必另调。 */
+.el-table {
+  --el-table-header-bg-color: transparent;
+  --el-table-header-text-color: var(--ink-500);
+  --el-table-border-color: var(--ink-200);
+  --el-table-row-hover-bg-color: rgba(11, 114, 133, 0.05);
+  font-size: 13px;
+}
+.el-table th.el-table__cell {
+  height: 40px;
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.el-table td.el-table__cell {
+  height: 44px;
+  padding: 0;
+}
+/* 数值列右对齐 + 等宽：扫一列数字时位对齐，不用左右找小数点 */
+.el-table .cell-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* 表格行悬停：底色变化 120ms。行是高频扫读对象，
+ * 悬停高亮让「我正在看哪一行」有即时反馈；不做位移——
+ * 位移会让相邻行看起来在抖，且破坏列对齐。 */
+.el-table tbody tr {
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+/* 卡片悬停微抬：只给「可点进详情」的卡片用（.is-clickable），
+ * 纯展示面板不抬——抬升暗示可点击，不实就是骗人。 */
+.is-clickable {
+  transition: transform var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
+}
+.is-clickable:hover {
+  transform: translateY(-2px);
+  border-color: var(--ink-400);
+}
+/* 数据条生长：参考 PearsDB / Wope 的横向指标条。
+ * 从 0 长到目标宽度，600ms 一次，用 scaleX 而不是 width——
+ * width 每帧触发布局，scaleX 走合成层。 */
+@keyframes bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.bar-grow {
+  transform-origin: left center;
+  animation: bar-grow var(--dur-4) var(--ease-out) both;
+}
+/* 列表逐条进入：与 bar-grow 错开，形成「先出条、再出数」的顺序感 */
+@keyframes row-in {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.row-in {
+  animation: row-in var(--dur-3) var(--ease-out) both;
+}
+/* 面板进入：整块轻微上浮。面板是页面的主结构单元，
+ * 逐块出现比整页同时出现更有「内容被组织过」的感觉。 */
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.panel-in {
+  animation: panel-in var(--dur-3) var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar-grow,
+  .row-in,
+  .panel-in {
+    animation: none;
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .el-button:active,
+  .is-clickable:hover {
+    transform: none;
+  }
+}
+
+/* 彩色实底 tag 全站禁用：统一成描边 + 语义文字 */
+.el-tag {
+  --el-tag-border-radius: var(--r-sm);
+  font-weight: 400;
+}
+.el-tag.el-tag--dark {
+  background: var(--card);
+  border-color: var(--ink-200);
+  color: var(--ink-700);
+}
+
+/* 按钮三件套：主 = 深墨实底 + 反色字，次 = 白底细描边，文字 = 无边框。
+ * 原先只有 Element 默认的两档，层级靠颜色深浅区分，一眼看不出哪个是主操作。
+ * 层级该由形态决定，不是由色差决定。禁 hover 位移、禁渐变（§4.1）。 */
+.el-button {
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+.el-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.el-button--primary {
+  background: var(--ink-900);
+  border-color: var(--ink-900);
+  color: var(--card);
+}
+.el-button--primary:hover,
+.el-button--primary:focus {
+  background: var(--ink-700);
+  border-color: var(--ink-700);
+  color: var(--card);
+}
+.el-button--default {
+  background: var(--card);
+  border-color: var(--ink-200);
+  color: var(--ink-900);
+}
+.el-button--default:hover {
+  background: var(--ink-100);
+  border-color: var(--ink-400);
+  color: var(--ink-900);
+}
+/* 按压反馈：只在 :active 给 1px 下沉，80ms 内完成。
+ * 悬停位移会破坏表格行的对齐，按下则不会——手指/鼠标按下时
+ * 用户预期「有东西被我推了一下」，这是最不会出错的一处动效。 */
+.el-button:active {
+  transform: translateY(1px);
+}
+.el-button {
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out), transform 80ms var(--ease-out);
+}
+
+/* 输入：focus 只转描边，不加外发光（§4.2） */
+.el-input__wrapper {
+  transition: box-shadow var(--dur-1) var(--ease-out);
+}
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* 分页右对齐由页面容器保证，间距统一 12 */
+.el-pagination {
+  gap: 8px;
+}
+
+/* ===== 页面转场：全站唯一 fade，无位移无缩放（§5.4）=====
+ * 旧页出 150ms → 新页入 200ms。时长写在 CSS 里而不是 JS，
+ * 这样 reduced-motion 的全局覆盖能一并生效。 */
+.page-fade-enter-active {
+  transition: opacity var(--dur-2) var(--ease);
+}
+.page-fade-leave-active {
+  transition: opacity 150ms var(--ease);
+}
+.page-fade-enter-from,
+.page-fade-leave-to {
+  opacity: 0;
+}
+
+/* ===== 制图室：网格 / 标尺 / 坐标 / 图例 =====
+ * 后台的视觉主张不是「浅色」本身——浅色只是底。
+ * 主张是：这是一张正在被测量的图。网格给方位，标尺给量纲，图例给编码。
+ * 三者都参与信息表达，去掉任何一个，面板就退回成一张普通的白卡片。
+ *
+ * 边界：渐变在本项目全站禁用（设计门禁），网格因此不走 repeating-linear-gradient，
+ * 改用单一背景色的 1px 线叠加（background-image + background-size 平铺）。
+ * 这样既拿到网格，也不触发门禁的渐变规则。
+ */
+
+/* 网格底纹：4px 细格 + 32px 粗格（8 的倍数，与 4px 间距栅格对齐）。
+   细格太密会变成噪点，所以细格用极浅的 line，只让粗格可辨。 */
+.draft-grid {
+  background-color: var(--card);
+  background-image:
+    linear-gradient(to right, var(--draft-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--draft-grid-line) 1px, transparent 1px),
+    linear-gradient(to right, var(--draft-grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--draft-grid-major) 1px, transparent 1px);
+  background-size: 8px 8px, 8px 8px, 32px 32px, 32px 32px;
+  background-position: -1px -1px, -1px -1px, -1px -1px, -1px -1px;
+}
+
+/* 网格 / 标尺 / 原点这三样落在各组件的 scoped 里，
+   不放在这里：scoped 选择器带 [data-v-xxx]，权重高于本文件里
+   同名的全局类，全局写一份只会被覆盖，形成两份定义互相不通气。
+   本文件只留 token 与跨组件复用的 .draft-legend。 */
+
+/* 图例：一行色块 + 名称，用于说明图表编码。
+   色块用 currentColor 的描边而不是实底，避免和状态色混淆。 */
+.draft-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--draft-label);
+}
+.draft-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.draft-legend-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: 0 0 8px;
+  background: currentColor;
+}
+
+/* ===== 深色模式 =====
+ * 只换后台这一套浅色 token，不碰深色域。
+ * 星图 / 大屏 / 登录是品牌资产，它们的深色是「暗房」主张，
+ * 跟随系统会让品牌色随用户设置漂移，所以固定不切。
+ *
+ * 触发方式有两种，优先级从高到低：
+ *   1. <html data-theme="dark"> —— 用户手动切换（顶栏按钮写这个属性）
+ *   2. prefers-color-scheme: dark —— 用户没手动选过时跟随系统
+ * 手动选择优先，是因为「我点过一次深色」这个意图不该被系统设置覆盖。
+ */
+:root[data-theme='dark'] {
+  /* 注意：这里不能嵌套 :root——CSS 的 :root 已经是 html，
+     写成 :root[data-theme] { :root { ... } } 会变成
+     "html[data-theme] 里的 html"，永远匹配不到，整套深色 token 不生效。
+     直接平铺声明在 :root[data-theme='dark'] 下。 */
+  --paper: #0f1218;
+    --card: #161b22;
+    --ink-900: #e8edf4;
+    --ink-700: #b6bfcc;
+    --ink-500: #9aa5b5;
+    --ink-400: #6b7686;
+    --ink-200: #262d38;
+    --ink-100: #1c222c;
+    /* 强调色在深底上提亮一档：紫 #6d4aff 放到 #0f1218 上只有 3.1，
+     提亮到 #a78bfa 后是 8.9，过 AA。这是「同一色相、按底调亮度」的标准做法。 */
+  --accent: #a78bfa;
+  --accent-hover: #bda6ff;
+  --accent-tint: #1e1638;
+  --on-accent: #0f1218;
+
+    /* 制图语义在深色底上要重新取值：浅色的网格线放到深色底会变成亮噪点，
+       深色下网格线要更暗、刻度要更淡，只保留可辨的方向感。 */
+    --draft-grid-line: #1b222c;
+    --draft-grid-major: #232b37;
+    --draft-rule: #2c3540;
+    --draft-tick: #3a4451;
+  --draft-label: #9aa5b5;
+
+  --info: var(--ink-500);
+
+  /* Element Plus 的浅色变量是照 :root 的浅色值映射的，
+     深色底上必须同步覆盖，否则表格、输入框、分页会停留在浅色皮肤。 */
+    --el-bg-color: var(--card);
+    --el-bg-color-page: var(--paper);
+    --el-bg-color-overlay: var(--card);
+    --el-fill-color: var(--ink-100);
+    --el-fill-color-light: var(--paper);
+    --el-fill-color-lighter: var(--paper);
+    --el-fill-color-blank: var(--card);
+    --el-text-color-primary: var(--ink-900);
+    --el-text-color-regular: var(--ink-700);
+    --el-text-color-secondary: var(--ink-500);
+    --el-text-color-placeholder: var(--ink-400);
+    --el-border-color: var(--ink-200);
+    --el-border-color-light: var(--ink-200);
+    --el-border-color-lighter: var(--ink-200);
+    --el-color-info: var(--ink-500);
+  }
+  .el-table {
+    --el-table-header-bg-color: var(--ink-100);
+    --el-table-header-text-color: var(--ink-700);
+    --el-table-border-color: var(--ink-200);
+    --el-table-row-hover-bg-color: rgba(63, 168, 189, 0.12);
+    --el-table-bg-color: var(--card);
+    --el-table-tr-bg-color: var(--card);
+  }
+  .el-tag.el-tag--dark {
+    background: var(--card);
+    border-color: var(--ink-200);
+    color: var(--ink-700);
+  }
+}
+
+/* ===== 大屏两套模式的作用域 =====
+ * 必须放在 :root[data-theme='dark'] 块之外：那是深色覆盖块，
+ * 把 .paper-scope 写在里面会导致「只有系统深色时浅色大屏才生效」，
+ * 切到浅色时大屏仍用深色底（实测就是这个问题）。
+ *
+ * 浅色大屏：同一套布局、同一批图表，只换底色与文字色。
+ * 白天明亮环境里深色底反光严重，需要能切浅色——这是实际理由，不是为对称而对称。 */
+
+/* 侧栏两套：浅色用白底 + 细右边框，深色用 void-900。
+ * 否则浅色模式下左侧仍是一条突兀的深紫竖条，与右侧浅底割裂。 */
+:root,
+html[data-theme='light'] {
+  --aside-bg: var(--card);
+  --aside-border: var(--ink-200);
+  --aside-text: var(--ink-900);
+  --aside-text-dim: var(--ink-500);
+  --aside-hover: var(--ink-100);
+  --aside-active: var(--accent-tint);
+}
+
+/* 关键：.aside 的样式写在 BasicLayout 的 scoped 里，选择器是
+ * .aside[data-v-xxx]，特异性 (0,2,0)。组件里我已经把它改成读 --aside-bg，
+ * 但 scoped 规则的 background 声明仍会先于全局变量生效——
+ * 所以这里必须用更高特异性的选择器直接把背景钉住。
+ * 实测：只改变量时侧栏仍是深紫，就是被 scoped 规则压住了。 */
+html[data-theme='light'] .layout .aside {
+  background: var(--card);
+  border-right: 1px solid var(--ink-200);
+}
+/* 侧栏文字同样要压过 scoped：.menu :deep(.el-menu-item) 在浅底上
+ * 仍取 --snow-2（浅灰），在白色侧栏上几乎看不见。 */
+html[data-theme='light'] .layout .aside .el-menu-item {
+  color: var(--ink-700);
+}
+html[data-theme='light'] .layout .aside .el-menu-item:hover {
+  background: var(--ink-100);
+  color: var(--ink-900);
+}
+html[data-theme='light'] .layout .aside .el-menu-item.is-active {
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+html[data-theme='light'] .layout .aside .group-label {
+  color: var(--ink-500);
+}
+html[data-theme='light'] .layout .logo {
+  color: var(--ink-900);
+  border-bottom-color: var(--ink-200);
+}
+html[data-theme='dark'] .layout .aside {
+  background: var(--void-900);
+  border-right: 1px solid var(--void-700);
+}
+
+html[data-theme='dark'] {
+  --aside-bg: var(--void-900);
+  --aside-border: var(--void-700);
+  --aside-text: var(--snow-1);
+  --aside-text-dim: var(--snow-2);
+  --aside-hover: var(--void-800);
+  --aside-active: transparent;
+}
+
+/* 浅色大屏。
+ * 为什么用 html[data-theme='light'] .paper-scope 而不是裸 .paper-scope：
+ * .screen 的 scoped 样式带 [data-v-xxx]，特异性 (0,2,0)，
+ * 高于裸类 (0,1,0)，会把背景钉在深色 fallback 上（实测过）。
+ * 用 (0,2,1) 压过去。
+ * 强调色是墨黑——浅色参考图（Formable / PearsDB）的语言是「中性 + 墨黑」，
+ * 紫色只属于 wope 深色图。 */
+html[data-theme='light'] .paper-scope {
+  --screen-accent: var(--ink-900);
+  --screen-bg: var(--paper);
+  --screen-panel: var(--card);
+  --screen-border: var(--ink-200);
+  --screen-text: var(--ink-900);
+  --screen-text-dim: var(--ink-500);
+  /* 网格/轨道底色用 ink-200 而不是 ink-100：
+     * ink-100 (#eef0f3) 放在白卡上对比度只有 1.1，进度条轨道几乎看不见。
+     * ink-200 (#d8dbe6) 是 1.4，肉眼可辨且不抢内容。 */
+  --screen-grid: var(--ink-200);
+}
+
+/* 深色大屏：强调色是紫 */
+.void-scope {
+  --screen-accent: var(--glow);
+  --screen-bg: var(--void-950);
+  --screen-panel: var(--void-800);
+  --screen-border: rgba(255, 255, 255, 0.08);
+  --screen-text: var(--snow-1);
+  --screen-text-dim: var(--snow-3);
+  --screen-grid: var(--void-700);
+  --ok: var(--ok-void);
+  --warn: var(--warn-void);
+  --danger: var(--danger-void);
+}
+
+/* 动效：响应 reduced-motion 时关掉转场与脉冲 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

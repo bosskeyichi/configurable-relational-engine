@@ -1,0 +1,81 @@
+# 本机集成联调 profile：用静态实例表替代 Nacos 服务发现。
+# 生产仍走 Nacos（application.yml 的 spring.cloud.nacos.discovery），本文件只在 --spring.profiles.active=local 时生效。
+#
+# 为什么需要它：本机没有 Nacos 容器，lb://service-name 无法解析，网关转发全部 503。
+# 静态实例表让网关→下游的真实 HTTP 路由、鉴权头注入、Sentinel 规则都能在本机验证。
+spring:
+  config:
+    # 显式置空：application.yml 里有 optional:nacos:${spring.application.name}.yml。
+    # optional 只表示"连不上不报错"，连接尝试本身照旧发生；local 档不要这次尝试。
+    import: ""
+  autoconfigure:
+    exclude:
+      # local/lite/自检档不装 Nacos：config 侧不再连 9848 拉远程配置，discovery 侧不再拉 gRPC 长连接。
+      # 只写 enabled=false 不够——NacosServiceAutoConfiguration 与 bootstrap 配置仍会建 gRPC 客户端，
+      # 9848 的 Connection refused 会被 remote.worker 每 5s 重试一次，正是 §103 任务4 要消除的噪音。
+      # 类名取自两个 starter jar 的 META-INF/spring/...AutoConfiguration.imports；写错会在启动时报
+      # "could not be excluded because they are not auto-configuration classes"，不会被静默忽略。
+      - com.alibaba.cloud.nacos.NacosConfigAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosConfigEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosDiscoveryEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.registry.NacosServiceRegistryAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryHeartBeatConfiguration
+      - com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.configclient.NacosConfigServerAutoConfiguration
+      - com.alibaba.cloud.nacos.loadbalancer.LoadBalancerNacosAutoConfiguration
+      - com.alibaba.cloud.nacos.NacosServiceAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+    discovery:
+      client:
+        simple:
+          instances:
+            auth-service:
+              # 8081 被系统进程 net_updater32 长期占用（不可终止），联调改用 8181
+              - uri: http://127.0.0.1:8181
+            user-service:
+              # 8082 同上，联调改用 8182
+              - uri: http://127.0.0.1:8182
+            data-service:
+              - uri: http://127.0.0.1:8083
+            graph-service:
+              - uri: http://127.0.0.1:8084
+            realtime-service:
+              - uri: http://127.0.0.1:8085
+            ai-service:
+              - uri: http://127.0.0.1:8086
+            notification-service:
+              - uri: http://127.0.0.1:8087
+            file-service:
+              - uri: http://127.0.0.1:8088
+            analytics-service:
+              - uri: http://127.0.0.1:8089
+    gateway:
+      discovery:
+        locator:
+          enabled: false
+
+campus:
+  gateway:
+    sentinel:
+      enabled: false
+    security:
+      # 本机自检无 Redis：黑名单无法校验。默认 reject（安全优先）会让所有带 token 请求 401，
+      # 联调期显式放行并逐请求打 ERROR 日志；生产 profile 不设该项。
+      redis-unavailable-policy: allow
+# 本地自检环境没有 Nacos/Redis 容器，这些探针会把整体状态拉成 DOWN → 网关 503。
+# 关掉它们只影响本 profile，生产 profile 保持默认（真实探针）。
+management:
+  health:
+    nacos:
+      enabled: false
+    redis:
+      enabled: false
+    diskspace:
+      enabled: false

@@ -1,0 +1,33 @@
+# Grafana 数据源（Provisioning 格式）
+#
+# 为什么用 provisioning 而不是在 UI 里点：数据源配置也是配置，和 dashboard 一样要能版本管理、
+# 能 diff、能回滚。在 UI 里点出来的数据源只活在那台机器的 grafana.db 里，换台机器就得重来一遍，
+# 而且没人记得当时填了什么。
+#
+# 环境变量语法按 Grafana 官方 provisioning 文档：${VAR} 或 $VAR。
+# 官方提醒：用 ${VAR} 时值会被再展开一次，所以如果口令本身含 $（如 Pa$sw0rd），
+# 要改用 $VAR 语法，否则 $sw0rd 会被当成另一个变量名。这里统一用 $VAR 避免这个坑。
+# 本文件不含任何口令，可以进版本管理。
+apiVersion: 1
+
+datasources:
+  - name: campus-pg-graph
+    uid: campus-pg
+    type: postgres
+    access: proxy
+    # 同一 compose 网络里用服务名 postgres；宿主直跑时由 OBS_PG_HOST 覆盖
+    url: $OBS_PG_HOST:$OBS_PG_PORT
+    database: campus_graph
+    user: $PG_USER
+    isDefault: true
+    editable: false
+    jsonData:
+      sslmode: disable
+      # 与 dashboard 的 timezone 一致：时间列按上海解释，避免面板横轴整体偏 8 小时
+      timescaledb: false
+      postgresVersion: 1800
+      maxOpenConns: 4
+      maxIdleConns: 2
+      connMaxLifetime: 14400
+    secureJsonData:
+      password: $PG_PASSWORD

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.campus</groupId>
+    <artifactId>campus-realtime-ai</artifactId>
+    <version>1.0.0</version>
+  </parent>
+
+  <!--
+    AI 报告服务（8088）：画像报告与周报。
+
+    为什么从 ai-service 拆出来：报告生成是长文本 LLM 调用（数十秒），
+    与 NL2SQL 共用 ai-service 的并发配额（concurrencyLimit 默认 2）时，
+    一个人点「生成报告」就会把问答卡住。拆开后两条链路各自排队，
+    互不阻塞——这是这次拆分的唯一理由，不是为拆分而拆分。
+
+    共用部分（LLM 客户端 / 提示词 / 统一响应）在 campus-ai-common。
+  -->
+  <artifactId>ai-report-service</artifactId>
+  <name>ai-report-service</name>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.campus</groupId>
+      <artifactId>campus-ai-common</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <!-- jar 名固定：Dockerfile.report 里 COPY 的是 ai-report-service.jar，
+         不加 finalName 产物会是 ai-report-service-1.0.0.jar，构建期报文件不存在 -->
+    <finalName>ai-report-service</finalName>
+    <plugins>
+      <!-- 必须显式声明 mainClass 与 repackage goal：父 pom 的 pluginManagement 只锁版本，
+           不配这两项时打出来的是普通 jar，启动报
+           "no main manifest attribute, in /app/app.jar" 并无限重启。
+           其余服务（ai-service 等）都在各自 pom 里写了同样的两段。 -->
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <mainClass>com.campus.ai.report.AiReportApplication</mainClass>
+        </configuration>
+        <executions>
+          <execution>
+            <goals><goal>repackage</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

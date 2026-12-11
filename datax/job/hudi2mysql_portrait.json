@@ -1,0 +1,95 @@
+{
+  "job": {
+    "setting": {
+      "speed": {
+        "channel": 2,
+        "byte": 1048576
+      },
+      "errorLimit": {
+        "record": 0,
+        "percentage": 0
+      }
+    },
+    "content": [
+      {
+        "reader": {
+          "name": "hdfsreader",
+          "parameter": {
+            "path": "/campus-lake/warehouse/dws/dws_student_portrait/dt=*/*/*.parquet",
+            "defaultFS": "hdfs://namenode:9000",
+            "fileType": "parquet",
+            "column": [
+              "student_id",
+              "interest_tags",
+              "activity_level",
+              "potential_score",
+              "score_component",
+              "borrow_component",
+              "course_breadth_component",
+              "club_component",
+              "honor_component",
+              "fail_course_count",
+              "gpa",
+              "consume_avg_30d",
+              "borrow_count_90d",
+              "lib_gate_count_30d",
+              "login_count_30d",
+              "activity_raw",
+              "data_as_of",
+              "algo_version",
+              "updated_at"
+            ],
+            "encoding": "UTF-8",
+            "fieldDelimiter": ",",
+            "haveKerberos": false
+          }
+        },
+        "writer": {
+          "name": "mysqlwriter",
+          "parameter": {
+            "writeMode": "replace",
+            "username": "${DATAX_MYSQL_USER}",
+            "password": "${DATAX_MYSQL_PASSWORD}",
+            "column": [
+              "student_id",
+              "interest_tags",
+              "activity_level",
+              "potential_score",
+              "score_component",
+              "borrow_component",
+              "course_breadth_component",
+              "club_component",
+              "honor_component",
+              "fail_course_count",
+              "gpa",
+              "consume_avg_30d",
+              "borrow_count_90d",
+              "lib_gate_count_30d",
+              "login_count_30d",
+              "activity_raw",
+              "data_as_of",
+              "algo_version",
+              "updated_at"
+            ],
+            "connection": [
+              {
+                "table": [
+                  "student_portrait"
+                ],
+                "jdbcUrl": [
+                  "jdbc:mysql://mysql:3306/campus_user?useSSL=false&serverTimezone=Asia/Shanghai"
+                ]
+              }
+            ],
+            "preSql": [
+              "SET SESSION innodb_lock_wait_timeout=60"
+            ],
+            "postSql": [
+              "ANALYZE TABLE student_portrait"
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

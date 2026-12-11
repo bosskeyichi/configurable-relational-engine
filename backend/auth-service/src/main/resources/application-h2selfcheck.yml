@@ -1,0 +1,76 @@
+server:
+  port: 8081
+
+# 本地自检 profile：无 Redis/Nacos 时用真实 PostgreSQL 验证服务可启动与接口契约（README §2.6）
+# §103 任务2：从 H2(MODE=MySQL) 换成 PostgreSQL，测试库与部署库同引擎
+spring:
+  application:
+    name: auth-service
+  config:
+    import: ""            # 关闭 Nacos 远程配置导入（避免离线环境反复重连）
+  autoconfigure:
+    exclude:
+      # 自检档不装 Nacos：config 侧不再连 9848 拉远程配置，discovery 侧不再拉 gRPC 长连接。
+      # 只写 enabled=false 不够——NacosServiceAutoConfiguration 与 bootstrap 配置仍会建 gRPC 客户端，
+      # 9848 的 Connection refused 会被 remote.worker 每 5s 重试一次，正是 §103 任务4 要消除的噪音。
+      # 类名取自两个 starter jar 的 META-INF/spring/...AutoConfiguration.imports；写错会在启动时报
+      # "could not be excluded because they are not auto-configuration classes"，不会被静默忽略。
+      - com.alibaba.cloud.nacos.NacosConfigAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosConfigEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryAutoConfiguration
+      - com.alibaba.cloud.nacos.endpoint.NacosDiscoveryEndpointAutoConfiguration
+      - com.alibaba.cloud.nacos.registry.NacosServiceRegistryAutoConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.NacosDiscoveryHeartBeatConfiguration
+      - com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClientConfiguration
+      - com.alibaba.cloud.nacos.discovery.configclient.NacosConfigServerAutoConfiguration
+      - com.alibaba.cloud.nacos.loadbalancer.LoadBalancerNacosAutoConfiguration
+      - com.alibaba.cloud.nacos.NacosServiceAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+  datasource:
+    # 自检表建在独立 schema（默认 selfcheck）里，与 T1 的业务表（public）互不干扰
+    url: ${PG_URL:jdbc:postgresql://${PG_HOST:127.0.0.1}:${PG_PORT:5432}/${PG_DB:campus_auth}?currentSchema=${PG_SCHEMA:selfcheck}}
+    driver-class-name: org.postgresql.Driver
+    username: ${PG_USER:postgres}
+    password: ${PG_PASSWORD:}
+  sql:
+    init:
+      mode: always
+      # PostgreSQL 默认 UTF-8，不再有 GBK 误读中文的静默损坏面；
+      # 但脚本显式声明 UTF-8 仍保留：换客户端/换库不该改变读脚本的编码约定。
+      encoding: UTF-8
+      schema-locations: classpath:db/pg-schema-auth.sql
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      timeout: 300ms
+  kafka:
+    bootstrap-servers: 127.0.0.1:9092
+    producer:
+      properties:
+        max.block.ms: 1000
+        delivery.timeout.ms: 2000
+        request.timeout.ms: 1000
+
+campus:
+  jwt:
+    # 无默认值：自检档也走环境变量。写死字面量会让"本地能跑"变成
+    # "仓库里有一个可用的弱密钥"，而那正是本次要消除的东西。
+    # 本地自检前先 export JWT_SECRET=<≥32 字节>。
+    secret: ${JWT_SECRET:}
+    access-token-ttl-seconds: 7200
+    refresh-token-ttl-seconds: 604800
+  login:
+    max-failures: 5
+    lock-minutes: 15
+
+logging:
+  level:
+    com.campus: INFO
+    com.alibaba.nacos: ERROR

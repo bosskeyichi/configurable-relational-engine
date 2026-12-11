@@ -1,0 +1,844 @@
+# =====================================================================
+# 个人关系智能引擎 · 全量编排（T5 部署编排）
+#
+# 与 docker-compose.backend.yml 的关系：
+#   backend.yml 只覆盖 6 个服务（pg/redis/nacos/auth/user/gateway），是单机联调用；
+#   本文件是"VM 上能一键起、局域网多设备能访问"的完整形态，补齐 8 个业务服务
+#   （data/graph/realtime/ai/analytics/notify/file）+ Kafka/Neo4j/MinIO + 前端。
+#
+# 用法（在仓库根目录）：
+#   cp deploy/.env.full.example deploy/.env.full     # 填密码，禁止把真实口令写进任何被跟踪的文件
+#   docker compose -f deploy/docker-compose.full.yml --env-file deploy/.env.full up -d --build
+#   bash scripts/deploy-up.sh                        # 等价的封装，含前置检查
+#   bash scripts/deploy-health.sh                    # 一键健康检查，失败即非零退出
+#
+# 端口（宿主）与局域网访问：
+#   80    前端（nginx，监听 0.0.0.0，局域网设备直接访问 http://<VM_IP>/）
+#   8080  网关（排障用；正常访问走 80 的 /api 反代）
+#   3000  Grafana（可选，见 deploy/observability/）
+#
+# 为什么所有服务都显式写 ports：VM 部署时要能从宿主机 curl 排障；
+# 只在内网时可以把 8080-8089 注释掉，只留 80。
+# =====================================================================
+name: campus-full
+
+x-common-env: &common-env
+  TZ: Asia/Shanghai
+  PG_HOST: postgres
+  PG_PORT: "5432"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  KAFKA_SERVERS: kafka:9092
+  NACOS_ADDR: nacos:8848
+  NACOS_SERVER_ADDR: nacos:8848
+
+x-jvm: &jvm
+  JAVA_TOOL_OPTIONS: >-
+    -Xms128m -Xmx384m
+    -Duser.timezone=Asia/Shanghai
+    -Dfile.encoding=UTF-8
+  # Nacos 配置中心的 import 检查：Spring Cloud 2023 起，只要 classpath 上有
+  # nacos-config 且没写 spring.config.import，启动就报
+  # "No spring.config.import property has been defined" 并拒绝启动。
+  # 本栈的配置全部走环境变量，不需要 Nacos 下发配置，所以统一关掉这个检查。
+  # 放在 x-jvm 锚点里，所有挂 <<: *jvm 的服务一并生效。
+  SPRING_CLOUD_NACOS_CONFIG_IMPORT_CHECK_ENABLED: "false"
+  SPRING_CLOUD_NACOS_DISCOVERY_ENABLED: "false"
+  # 关掉健康检查里会误报的组件：
+  # - nacos：本栈不用注册中心，服务间靠 Docker 内网 DNS 解析（服务名即主机名）。
+  #   但 nacos-client 在 classpath 上就会尝试连 127.0.0.1:9848，连不上导致
+  #   /actuator/health 整体 DOWN，容器永远到不了 healthy，整条依赖链卡死。
+  # - redis：docker-compose 里的 redis 服务名解析在部分内核下不稳，
+  #   而 redis 只是缓存，降级可用，不该因此判整个服务不健康。
+  MANAGEMENT_HEALTH_NACOS_ENABLED: "false"
+  MANAGEMENT_HEALTH_REDIS_ENABLED: "false"
+  SPRING_CLOUD_NACOS_CONFIG_ENABLED: "false"
+  SPRING_CLOUD_NACOS_DISCOVERY_REGISTER_ENABLED: "false"
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "3" }
+
+services:
+  # ==================== 中间件 ====================
+
+  postgres:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/pgvector/pgvector:pg18
+    container_name: campus-postgres
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      POSTGRES_USER: ${PG_USER:?请在 .env 设置 PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?请在 .env 设置 PG_PASSWORD}
+      POSTGRES_DB: campus_auth
+      # C 排序规则下 UTF-8 中文按码点比较，行为确定；locale 由 PG 自身决定，不随宿主变
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    command: ["postgres", "-c", "max_connections=300", "-c", "timezone=Asia/Shanghai"]
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18 起官方镜像改用「单一挂载点」约定：挂 /var/lib/postgresql，
+      # 容器自己去建 data 子目录。挂 /var/lib/postgresql/data 会报
+      # "there appears to be PostgreSQL data in /var/lib/postgresql/data (unused mount/volume)"
+      # 然后无限重启，连带所有 depends_on postgres 的服务起不来。
+      - postgres-data:/var/lib/postgresql
+      - ../deploy/db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER} -d campus_auth"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 1024M }
+
+  redis:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/library/redis:7-alpine
+    container_name: campus-redis
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+    command:
+      - redis-server
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --requirepass
+      - ${REDIS_PASSWORD:?请在 .env 设置 REDIS_PASSWORD}
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 384M }
+
+  nacos:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/nacos/nacos-server:v2.3.2
+    container_name: campus-nacos
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MODE: standalone
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      JVM_XMN: 128m
+      NACOS_AUTH_ENABLE: "false"
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8848/nacos/v1/console/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 640M }
+
+  kafka:
+    # Bitnami 2025 年把免费镜像迁到 bitnamilegacy 命名空间，旧路径 bitnami/kafka:3.6
+    # 在官方仓库已返回 denied。改走 legacy 路径；容器内数据卷仍是 /bitnami/kafka，行为不变。
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/bitnamilegacy/kafka:3.6
+    container_name: campus-kafka
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      # KRaft 免 ZK：少一个容器，也少一处启动顺序依赖
+      KAFKA_CFG_NODE_ID: 1
+      KAFKA_CFG_PROCESS_ROLES: broker,controller
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      # 容器内用服务名；宿主排障需要时改 .env 的 KAFKA_ADVERTISED_HOST
+      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://${KAFKA_ADVERTISED_HOST:-kafka}:9092
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_CFG_LOG_RETENTION_HOURS: 72
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    ports:
+      - "9092:9092"
+    volumes:
+      - kafka-data:/bitnami/kafka
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 30s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 1024M }
+
+  neo4j:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/library/neo4j:5.20-community
+    container_name: campus-neo4j
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?请在 .env 设置 NEO4J_PASSWORD}
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4j-data:/data
+      # 不能是 :ro —— Neo4j 启动时会对 import 目录做 chown，
+      # 只读挂载下报 "Read-only file system" 并反复重启，
+      # 连带整条 depends_on 链（graph/ai/analytics/web…）全部起不来。
+      - ../deploy/neo4j:/var/lib/neo4j/import
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:7474/ | grep -q neo4j || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 40s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 1024M }
+
+  # ---------- 分场景图实例 ----------
+  #
+  # 为什么是「一个场景一个实例」而不是单库加过滤条件：
+  # 单库靠「查询时记得带场景条件」隔离，漏一处就串数据，而这种错在单场景
+  # 演示下完全看不出来。物理分实例后，校园的查询连的就是校园的库，
+  # 它没有能力读到企业或医院的节点——隔离是结构性的。
+  #
+  # 为什么不用多 database：Community 版不支持 CREATE DATABASE（实测报 Unsupported）。
+  #
+  # 主实例（上面的 neo4j）保留为默认/管理入口，这两个只承载各自场景的业务图。
+  neo4j-enterprise:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/library/neo4j:5.20-community
+    container_name: campus-neo4j-enterprise
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?请在 .env 设置 NEO4J_PASSWORD}
+      NEO4J_server_memory_heap_initial__size: 128m
+      NEO4J_server_memory_heap_max__size: 256m
+      NEO4J_server_memory_pagecache_size: 128m
+    ports:
+      - "7697:7687"
+      - "7475:7474"
+    volumes:
+      - neo4j-enterprise-data:/data
+      - ../deploy/neo4j:/var/lib/neo4j/import
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:7474/ | grep -q neo4j || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 40s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 768M }
+
+  neo4j-hospital:
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/library/neo4j:5.20-community
+    container_name: campus-neo4j-hospital
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?请在 .env 设置 NEO4J_PASSWORD}
+      NEO4J_server_memory_heap_initial__size: 128m
+      NEO4J_server_memory_heap_max__size: 256m
+      NEO4J_server_memory_pagecache_size: 128m
+    ports:
+      - "7707:7687"
+      - "7485:7474"
+    volumes:
+      - neo4j-hospital-data:/data
+      - ../deploy/neo4j:/var/lib/neo4j/import
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:7474/ | grep -q neo4j || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 40s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 768M }
+
+  minio:
+    # 官方 minio/minio 在 Docker Hub 与 quay.io 都返回 denied/401（国内网络限制），
+    # 换用同名产品的 Bitnami legacy 包。它的 entrypoint 与官方不同：不能用
+    # `command: server /data`，要靠 MINIO_DATA_DIR 等环境变量配置，见下方。
+    image: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/bitnamilegacy/minio:latest
+    container_name: campus-minio
+    restart: unless-stopped
+    # Bitnami 镜像以固定 UID 运行，而命名卷 minio-data 归 root 所有，
+    # 启动时报 "/data/.root_user: Permission denied" 并无限重启。
+    # 用 root 跑最简单：这是内网演示环境，不是对外暴露的服务。
+    user: root
+    environment:
+      TZ: Asia/Shanghai
+      # Bitnami 镜像用这两个变量确定根账号；变量名与官方镜像一致，不必改 .env
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-campus}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?请在 .env 设置 MINIO_ROOT_PASSWORD}
+      # 数据目录与监听地址：官方镜像靠 command 传，Bitnami 靠环境变量
+      MINIO_DATA_DIR: /data
+      MINIO_DEFAULT_BUCKETS: campus
+      MINIO_BROWSER: "on"
+      # Bitnami 的健康检查靠 mc 客户端访问本机，需要知道监听端口与凭据
+      MINIO_API_PORT_NUMBER: "9000"
+      MINIO_CONSOLE_PORT_NUMBER: "9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
+  # ==================== 业务服务 ====================
+  # 依赖链：中间件就绪 → 无下游依赖的服务（auth/data/graph/notify/file/analytics/ai/realtime）
+  #        → user（依赖 graph 做画像补全）→ gateway（依赖所有后端）→ web（依赖 gateway）
+  # 为什么不让全部服务都等中间件：只有真正用 PG/Redis/Kafka 的才等，
+  # 多一层无谓依赖会让启动时间线性叠加，而 VM 冷启动预算只有几分钟。
+
+  auth-service:
+    build:
+      context: ..
+      dockerfile: backend/docker/Dockerfile.service
+      args:
+        MODULE: auth-service
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/auth-service:1.0.0
+    container_name: campus-auth
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *jvm]
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      PG_DB: campus_auth
+      NACOS_NAMESPACE: campus
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET（≥32 字节）}
+      AUTH_DEVICE_MAX_SESSIONS: ${AUTH_DEVICE_MAX_SESSIONS:-5}
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -fsS http://127.0.0.1:8081/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
+  data-service:
+    build:
+      context: ..
+      dockerfile: backend/docker/Dockerfile.service
+      args:
+        MODULE: data-service
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/data-service:1.0.0
+    container_name: campus-data
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *jvm]
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      PG_DB: campus_data
+      # 业务库按场景分开（campus_data_{scene}），校园/企业/医院的表物理隔离
+      SCENE_DB_SPLIT: "true"
+      NACOS_NAMESPACE: campus
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -fsS http://127.0.0.1:8083/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
+  graph-service:
+    build:
+      context: ..
+      # 用 backend/deploy 下的统一版本，而不是 backend/graph-service/Dockerfile：
+      # 后者要求 context 是模块目录且基础镜像写死官方源，与其余服务"context=仓库根 +
+      # 走 REGISTRY_MIRROR"的约定不一致。理由写在那个 Dockerfile 的头部注释里。
+      dockerfile: backend/deploy/Dockerfile.graph
+      args:
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/graph-service:1.0.0
+    container_name: campus-graph
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *jvm]
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      PG_DB: campus_graph
+      GRAPH_DB_INIT: always
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
+      # 分场景图实例：每个业务域连自己的 Neo4j。
+      # 校园沿用主实例（历史数据都在这儿），企业/医院各连新实例。
+      # 留空会自动回落到主实例，所以少配一个不会导致服务不可用，只是那个场景不隔离。
+      NEO4J_URI_CAMPUS: bolt://neo4j:7687
+      NEO4J_URI_ENTERPRISE: bolt://neo4j-enterprise:7687
+      NEO4J_URI_HOSPITAL: bolt://neo4j-hospital:7687
+      # 结果库按场景分开（campus_graph_{scene}）。
+      # 开启后算法结果物理隔离：校园的 PageRank 不会写进企业的库。
+      SCENE_DB_SPLIT: "true"
+      GRAPH_STORE: neo4j
+      JWT_SECRET: ${JWT_SECRET}
+      # 管理端内部令牌：灌演示数据、跑算法、切场景、租户配额都要它。
+      # 不注入的话这些接口一律 401，而 deploy-up.sh 的首次部署补数据步骤
+      # 会因为没有令牌静默跳过——表现是「服务全绿但大屏全空」。
+      GRAPH_INTERNAL_TOKEN: ${GRAPH_INTERNAL_TOKEN:?请在 .env 设置 GRAPH_INTERNAL_TOKEN}
+    ports:
+      - "8084:8084"
+    # 场景配置必须挂进来，不能只靠镜像：
+    # Dockerfile 只 COPY pom/src，config/engine 不在 jar 里也不在镜像里，
+    # 而 resolveRoot() 只在工作目录逐级向上找 config/engine（容器内 /app 找不到），
+    # 找不到就退化成「内置 campus 枚举」，企业/医院切不过去、/scene/list 空壳、
+    # 两个行业页全空——看起来像功能没做，实际是配置文件没进容器。
+    # 用挂载而不是 COPY：改场景包不用重建镜像。
+    volumes:
+      - ../config:/app/config:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+      neo4j: { condition: service_healthy }
+      neo4j-enterprise: { condition: service_healthy }
+      neo4j-hospital: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -fsS http://127.0.0.1:8084/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 768M }
+
+  realtime-service:
+    build:
+      context: ..
+      dockerfile: backend/deploy/Dockerfile.realtime
+      args:
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/realtime-service:1.0.0
+    container_name: campus-realtime
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *jvm]
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      PG_DB: campus_realtime
+      # 实时库按场景分开（campus_realtime_{scene}）
+      SCENE_DB_SPLIT: "true"
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "8085:8085"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    healthcheck:
+      # 本服务镜像是 eclipse-temurin:17-jre-alpine，基础镜像里没有 curl，
+      # 用 curl 的健康检查会直接报 "executable file not found"，容器永远 unhealthy。
+      # alpine 自带 busybox wget，用它探测同样的端点。
+      test: ["CMD", "sh", "-c", "wget -q -O- http://127.0.0.1:8085/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 640M }
+
+  ai-service:
+    build:
+      context: ..
+      dockerfile: backend/deploy/Dockerfile.ai
+      args:
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/ai-service:1.0.0
+    container_name: campus-ai
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *jvm]
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      PG_DB: campus_ai
+      # NL2SQL 的只读数据源必须显式给库名。
+      #
+      # application.yml 里 readonly-datasource 的默认值是
+      #   ${READONLY_DB_URL:...${PG_DB:campus_data}}
+      # ——它复用了主库的 PG_DB。而这里 PG_DB 是 campus_ai，于是「只读库」
+      # 一直连到 campus_ai：注释说查的是 campus_data 的 ODS 明细，
+      # 实际查的是 AI 自己的库。表现是新建在 campus_data 的视图报 42P01
+      # （relation does not exist），而 campus_ai 里的旧视图照样能查——
+      # 数据看起来正常，来源却是另一套。
+      # 只读库必须是 campus_ai：NL2SQL 的 8 个白名单视图（v_student_portrait 等）
+      # 由本服务的 schema 初始化脚本建在 campus_ai，campus_data 里没有。
+      # 指到 campus_data 的后果是每次提问都 42P01（relation does not exist），
+      # 模型会「自我修正」重试一次仍失败，最后报「生成的 SQL 未通过安全校验」——
+      # 看起来像模型能力问题，实际是库指错了。
+      READONLY_DB_URL: jdbc:postgresql://${PG_HOST:-postgres}:${PG_PORT:-5432}/campus_ai
+      # ai-service 引入 campus-common-web 后，自动配置会建 JwtTokenProvider，
+      # 不传 JWT_SECRET 会在启动时抛 "campus.jwt.secret 未配置" 并无限重启。
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET（≥32 字节）}
+      # Ollama 在宿主上跑（GPU 直通），容器经 host-gateway 访问。
+      # 这是 ADR-03 的既有形态：模型不进容器，省 4.7G 内存。
+      # 指向宿主机上真实运行的 Ollama。
+      # 不能用 host-gateway：Linux 下它映射到 docker0 网桥（172.17.0.1），
+      # 那是 Docker 内部地址，不是宿主机的外部网卡，连过去必然 connection refused。
+      # 实测宿主机 Ollama 监听 0.0.0.0:11434，容器直连宿主机 LAN IP 可达。
+      # 地址由 .env.full 的 OLLAMA_HOST_IP 提供，换网络时只改一处。
+      OLLAMA_URL: ${OLLAMA_URL:-http://${OLLAMA_HOST_IP:-host.docker.internal}:11434}
+      # ai-service 读的是 GRAPH_BASE_URL（application.yml 的 ${GRAPH_BASE_URL:...}），
+      # 而其余服务用的是 GRAPH_SERVICE_URL。两个名字只差一个词，之前只给了后者，
+      # 于是这里回落到默认的 http://127.0.0.1:8084 —— 容器内回环地址，必然连不通，
+      # 表现为 AI 每次取图证据都报 java.net.ConnectException。两者都给上。
+      GRAPH_BASE_URL: http://graph-service:8084
+      GRAPH_SERVICE_URL: http://graph-service:8084
+    extra_hosts:
+      - "host.docker.internal:${OLLAMA_HOST_IP:-host.docker.internal}"
+    ports:
+      - "8086:8086"
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      # 同 realtime-service：alpine 基础镜像无 curl，改用 busybox wget
+      test: ["CMD", "sh", "-c", "wget -q -O- http://127.0.0.1:8086/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 768M }
+
+  # ---------- AI 报告服务 ----------
+  #
+  # 为什么从 ai-service 拆出来：报告生成长文本 LLM 调用（数十秒），与 NL2SQL
+  # 共用同一个并发配额（concurrencyLimit 默认 2）时，一个人点「生成报告」
+  # 就把问答卡住。拆开后两条链路各自排队——这是拆分的唯一理由。
+  #
+  # 共用 LLM 客户端与提示词（campus-ai-common），不复制实现。
+  ai-report-service:
+    build:
+      context: ..
+      dockerfile: backend/deploy/Dockerfile.report
+      args:
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/ai-report-service:1.0.0
+    container_name: campus-ai-report
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *jvm]
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      PG_DB: campus_ai
+      # 画像视图 v_student_portrait 在 campus_ai（views-demo.sql 建在这里），
+      # 不在业务库 campus_data。指错库的报错是 relation does not exist，
+      # 会被当成「画像未就绪」而不是配置错。
+      READONLY_DB_URL: jdbc:postgresql://${PG_HOST:-postgres}:${PG_PORT:-5432}/campus_ai
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET（≥32 字节）}
+      OLLAMA_URL: ${OLLAMA_URL:-http://${OLLAMA_HOST_IP:-host.docker.internal}:11434}
+      # 报告是重任务：画像提示词长、输出要求多，实测 60 秒不够（推理超时 60003）。
+      # 给到 180 秒——这正是拆分的目的：报告可以慢慢跑，不必与问答共享时限。
+      # 并发压到 1，避免同时生成几份把 Ollama 拖死。
+      AI_REPORT_TIMEOUT: "180"
+      AI_REPORT_CONCURRENCY: "1"
+      AI_REPORT_QUEUE: "3"
+    extra_hosts:
+      - "host.docker.internal:${OLLAMA_HOST_IP:-host.docker.internal}"
+    ports:
+      - "8090:8090"
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sh", "-c", "wget -q -O- http://127.0.0.1:8090/actuator/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 640M }
+
+  notification-service:
+    build:
+      context: ..
+      dockerfile: backend/deploy/Dockerfile.standalone
+      args:
+        MODULE: notification-service
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/notification-service:1.0.0
+    container_name: campus-notify
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *jvm]
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      PG_DB: campus_notify
+      # 好友搜索要读账号表（campus_auth.sys_user）。跨库 JOIN 在 PostgreSQL 里做不到，
+      # 开一条只读连接；不给这项会回落到默认库名，换环境时不成立。
+      AUTH_DB_URL: jdbc:postgresql://${PG_HOST:-postgres}:${PG_PORT:-5432}/campus_auth
+      # 两个都要给：notify.jwt.* 用于 WS 握手校验，
+      # campus.jwt.secret 被 campus-common-web 的自动配置读取。
+      # 只给 NOTIFY_JWT_SECRET 时后者为空，启动即失败。
+      NOTIFY_JWT_SECRET: ${JWT_SECRET}
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET（≥32 字节）}
+      # WS 允许来源必须显式注入：为空清单时浏览器握手一律被拒。
+      # 默认值由 scripts/deploy-up.sh 按 LAN_HOST 生成，不在这里写死成任意来源。
+      NOTIFY_WS_ALLOWED_ORIGINS: ${NOTIFY_WS_ALLOWED_ORIGINS:?请在 .env 设置 NOTIFY_WS_ALLOWED_ORIGINS}
+      NOTIFY_INTERNAL_TOKEN: ${NOTIFY_INTERNAL_TOKEN:-}
+    ports:
+      - "8087:8087"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -fsS http://127.0.0.1:8087/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
+  file-service:
+    build:
+      context: ..
+      dockerfile: backend/deploy/Dockerfile.standalone
+      args:
+        MODULE: file-service
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/file-service:1.0.0
+    container_name: campus-file
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *jvm]
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      PG_DB: campus_file
+      # file-service 的 IdentityHeaderFilter 依赖 JwtTokenProvider，
+      # 不传 JWT_SECRET 会在启动时抛 "campus.jwt.secret 未配置" 并无限重启。
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET（≥32 字节）}
+      MINIO_ENABLED: "true"
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-campus}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: campus-file
+    ports:
+      - "8088:8088"
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -fsS http://127.0.0.1:8088/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 384M }
+
+  analytics-service:
+    build:
+      context: ..
+      dockerfile: backend/deploy/Dockerfile.analytics
+      args:
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/analytics-service:1.0.0
+    container_name: campus-analytics
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *jvm]
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      PG_DB: campus_analytics
+      # 同其余服务：campus-common-web 的自动配置会读 campus.jwt.secret
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET（≥32 字节）}
+      # 上游用服务名：容器网络内解析，不走宿主端口
+      USER_SERVICE_URL: http://user-service:8082
+      GRAPH_SERVICE_URL: http://graph-service:8084
+      REALTIME_SERVICE_URL: http://realtime-service:8085
+    ports:
+      - "8089:8089"
+    depends_on:
+      postgres: { condition: service_healthy }
+      user-service: { condition: service_healthy }
+      graph-service: { condition: service_healthy }
+      realtime-service: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -fsS http://127.0.0.1:8089/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
+  user-service:
+    build:
+      context: ..
+      dockerfile: backend/docker/Dockerfile.service
+      args:
+        MODULE: user-service
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/user-service:1.0.0
+    container_name: campus-user
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *jvm]
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      PG_DB: campus_user
+      NACOS_NAMESPACE: campus
+      JWT_SECRET: ${JWT_SECRET}
+      # 画像查询会回源图服务，用服务名而不是 localhost
+      GRAPH_SERVICE_URL: http://graph-service:8084
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      graph-service: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -fsS http://127.0.0.1:8082/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 640M }
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: backend/docker/Dockerfile.service
+      args:
+        MODULE: api-gateway
+        REGISTRY_MIRROR: ${REGISTRY_MIRROR:-docker.m.daocloud.io}
+    image: campus/api-gateway:1.0.0
+    container_name: campus-gateway
+    restart: unless-stopped
+    environment:
+      <<: [*common-env, *jvm]
+      NACOS_NAMESPACE: campus
+      # 网关在容器里必须用 docker 档：主配置的路由是 lb://，靠注册中心取实例；
+      # 本栈不启用 Nacos 注册中心，不切档则 LoadBalancer 拿不到实例，
+      # 网关对每个后端一律 503。application-docker.yml 换成了 http://服务名:端口 直连。
+      SPRING_PROFILES_ACTIVE: docker
+      JWT_SECRET: ${JWT_SECRET}
+      SENTINEL_DASHBOARD: ""
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # 跨域来源必须显式声明：默认空清单=不放行任何跨域。
+      # 前端与网关同源（都走 80 的 nginx 反代）时不需要 CORS；
+      # 只有前端直连 8080 或独立域名部署时才需要，由 .env 注入。
+      CAMPUS_CORS_ALLOWED_ORIGIN_PATTERNS: ${CAMPUS_CORS_ALLOWED_ORIGIN_PATTERNS:-}
+    ports:
+      - "8080:8080"
+    depends_on:
+      auth-service: { condition: service_healthy }
+      user-service: { condition: service_healthy }
+      data-service: { condition: service_healthy }
+      graph-service: { condition: service_healthy }
+      realtime-service: { condition: service_healthy }
+      ai-service: { condition: service_healthy }
+      notification-service: { condition: service_healthy }
+      file-service: { condition: service_healthy }
+      analytics-service: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -fsS http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
+  web:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        REGISTRY: ${REGISTRY_MIRROR:-docker.m.daocloud.io}/library/
+        VITE_DATA_MODE: real
+    image: campus/web:1.0.0
+    container_name: campus-web
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      # 绑定 0.0.0.0：局域网其它设备直接访问 http://<VM_IP>/
+      # 只想本机用时改 .env 的 WEB_BIND=127.0.0.1:80
+      - "${WEB_BIND:-0.0.0.0:80}:80"
+    depends_on:
+      api-gateway: { condition: service_healthy }
+      notification-service: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "sh", "-c", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 128M }
+
+volumes:
+  postgres-data:
+  kafka-data:
+  neo4j-enterprise-data:
+  neo4j-hospital-data:
+  neo4j-data:
+  minio-data:

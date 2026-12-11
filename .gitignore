@@ -1,0 +1,91 @@
+# 运行时密钥（禁止提交）
+.env
+*.env
+# .env.full / .env.lite 这类带后缀的变体不匹配 *.env（结尾不同），单独补一条
+.env.*
+!*.env.example
+!.env.*.example
+
+# 构建产物
+target/
+dist/
+node_modules/
+
+# 日志与临时
+*.log
+/tmp/
+
+# 界面实走截图（check-ui.mjs 产物）
+frontend/.ui-shots/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# ---------- 本地临时区 ----------
+# 历史验证快照、探针脚本、临时清单都落在这里；它们是过程产物，不进仓库
+/.local/
+
+# ---------- 运行日志与进程文件 ----------
+# 只忽略日志与 pid，不整目录忽略。
+# 原来写 backend/.run-logs/ 把整目录吞了，连落在里面的探针脚本也一起被忽略——
+# 那类脚本是有价值的操作记录（怎么复现一次验收、怎么批量 stage 文件），
+# 不是运行产物。整目录忽略的后果是 check-source-tracking 的 C-1 判据 FAIL，
+# 且这种 FAIL 容易被当成"规则写宽了"调规则，而不是把文件捞出来。
+# 运行产物只忽略日志与 pid，不整目录忽略。
+backend/.run-logs/*.log
+# 探针脚本的输出（t40_answered.py 等写到脚本同级 .out/），是运行产物
+scripts/api-smoke/.out/
+backend/.run-logs/*.err
+backend/.run-logs/*.pid
+backend/.run-logs/*.out
+*.pid
+
+# ---------- Python 字节码 ----------
+__pycache__/
+*.py[cod]
+
+# ---------- 数据落盘产物 ----------
+# data/out 与 data/out_lite 由 data/generator 与 spark/pipeline 重跑再生，
+# 入库会让仓库体积随每次生成翻倍，且内容与生成参数强耦合、无法作为可信基线
+data/out/
+data/out_lite/
+
+# ---------- 部署用二进制与依赖 jar ----------
+# minio.exe 与 hudi/hadoop-aws 等 jar 单个即上百 MB，超出 Git 适用场景；
+# 获取方式写进 deploy/README.md，按需下载
+deploy/lake/bin/
+deploy/lake/jars/
+
+# Windows 下 Spark 需要的 hadoop 本地库，按平台单独下载
+spark/conf/hadoop-home/bin/
+
+# ---------- 误落盘的 Windows 缓存 ----------
+# 历史脚本把 %SystemDrive% 当字面量写进路径，在仓库根下生成了同名目录
+/%SystemDrive%/
+
+# ---------- 验收自测输出 ----------
+# verify-ai.sh / verify-t4d.sh / verify_t4d.py 每次运行都会覆盖写，属运行产物
+backend/deploy/e2e-report.txt
+
+# ---------- 协作工具状态目录 ----------
+# 团队状态由 AgentTeams 工具自己维护，运行中会持续改写；入库会与工具写入互相打架，
+# 且属会话级状态而非项目资产
+.agent-teams/
+.dsh-ops/
+
+# ---------- 误落盘的录屏 ----------
+# 历史排查时录屏留在仓库根，与项目无关
+/VIDEO*.mp4
+
+# ---------- 冒烟与单测产物 ----------
+scripts/api-smoke/.out/
+scripts/ci/.out/
+
+
+# Office 打开文件时产生的临时锁文件
+~\$*
+
+# 历史备份目录，不进仓库
+.git_old_backup/

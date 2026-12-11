@@ -1,0 +1,27 @@
+# 统一换行符：仓库内存 LF，检出时按平台转换
+* text=auto eol=lf
+
+# 脚本必须 LF，否则在 Linux/容器里跑会报 bad interpreter
+*.sh text eol=lf
+*.sql text eol=lf
+
+# 二进制文件不参与文本转换与差异计算
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.pptx binary
+*.docx binary
+*.xlsx binary
+*.zip binary
+*.jar binary
+*.woff binary
+*.woff2 binary
+
+# 生成的产物标记，让 diff 与语言统计跳过
+package-lock.json linguist-generated=true
+pnpm-lock.yaml linguist-generated=true
+*.min.js linguist-generated=true
+*.min.css linguist-generated=true

@@ -1,0 +1,26 @@
+{
+  "tenant": "default",
+  "defaultScene": "campus",
+  "positionSource": {
+    "kind": "amap",
+    "amapKeyEnv": "AMAP_KEY",
+    "simulate": {
+      "seed": 20261126,
+      "devices": 5,
+      "reportIntervalSeconds": 20,
+      "driftMps": 1.5,
+      "accuracyM": 10,
+      "startLng": 116.3975,
+      "startLat": 39.9087
+    },
+    "note": "位置源是环境能力，不写进场景文件；密钥只从环境变量读，配置里只写变量名"
+  },
+  "privacy": {
+    "enabled": false,
+    "epsilon": 1.0,
+    "sensitivity": 1.0,
+    "maskAction": "mask",
+    "seed": 20261126,
+    "note": "统计输出扰动默认关闭，关闭时数值与改造前一致；epsilon 越小噪声越大，调小前先确认展示口径能接受抖动"
+  }
+}

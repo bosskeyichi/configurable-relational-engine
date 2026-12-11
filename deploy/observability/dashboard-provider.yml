@@ -1,0 +1,18 @@
+# dashboard 供给配置：告诉 Grafana 去哪个目录加载 JSON，以及存回哪里。
+#
+# allowUiUpdates: false —— 面板只能在仓库里改，UI 上的修改不会被保存。
+# 这样做是因为 UI 改动会静默漂移：改了没提交，下次容器重建就丢，而且没人知道线上版本和仓库差在哪。
+# 要改面板就改 deploy/observability/grafana-dashboard-graph-audit.json 再重启容器。
+apiVersion: 1
+
+providers:
+  - name: campus
+    orgId: 1
+    folder: "校园关系引擎"
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false
