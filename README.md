@@ -166,16 +166,14 @@ cd backend && mvn clean install -DskipTests
 ## 项目结构
 
 ```
-├── backend/            10 个微服务 + 3 个公共模块
-├── frontend/           Vue 3 前端（用户端 / 管理后台 / 数据大屏）
-├── config/engine/      场景配置：三业务域 + 演示数据 + schema
+├── backend/            10 个微服务 + 3 个公共模块（645 个 Java 文件）
+├── frontend/           Vue 3 前端（用户端 / 管理后台 / 数据大屏，47 个组件）
+├── config/engine/      场景配置：6 份 JSON + schema + 演示数据
 ├── deploy/             容器编排、nginx、数据库初始化、Nacos 配置
-├── data/               演示数据集（MovieLens 子集，5.9MB）
-├── experiments/        判据对照与变体实验脚本
-├── scripts/            部署、巡检、数据重置等运维脚本
-├── docs/               架构、契约、测试、验收等文档
-├── spark/ flink/ datax/ 批处理与实时链路源码
-└── projects/           答辩材料的矢量源与截图
+├── data/               数据生成器 + 演示数据集（MovieLens 子集）
+├── scripts/            部署、巡检、数据重置、场景校验
+├── docs/               9 份技术文档（架构 / 契约 / 测试 / 需求）
+└── spark/ flink/ datax/ 批处理与实时链路源码
 ```
 
 ---
