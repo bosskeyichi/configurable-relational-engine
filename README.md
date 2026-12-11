@@ -234,5 +234,5 @@ cd backend && mvn clean install -DskipTests
 
 **bosskeyichi**
 
-- GitHub: [@Bosskeyichi](https://github.com/Bosskeyichi)
+- GitHub: [@bosskeyichi](https://github.com/bosskeyichi)
 - 反馈与建议请提交 Issue
