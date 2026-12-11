@@ -232,7 +232,7 @@ cd backend && mvn clean install -DskipTests
 
 ## 作者
 
-**何世瑜 · He Shiyu**
+**bosskeyichi**
 
 - GitHub: [@Bosskeyichi](https://github.com/Bosskeyichi)
 - 反馈与建议请提交 Issue

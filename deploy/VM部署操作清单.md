@@ -7,7 +7,7 @@
 在 Windows 物理机 PowerShell 执行（VM 需装 openssh-server）：
 
 ```powershell
-scp -r D:\zuoye\xiang_mu hsy@localhost:~/xiang_mu
+scp -r ./xiang_mu <user>@<host>:~/xiang_mu
 ```
 
 没装 SSH 就用 VMware 共享文件夹：虚拟机设置 → 选项 → 共享文件夹 → 总是启用 → 添加 D:\zuoye\xiang_mu，然后 VM 里：
