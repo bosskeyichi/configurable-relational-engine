@@ -10,6 +10,26 @@
 
 ---
 
+## Abstract
+
+Most relationship-analysis systems are rebuilt from scratch for every new industry, even though the technical skeleton — find people through relationships, traverse paths, surface anomalies — rarely changes. This project extracts that skeleton into a **configuration-driven core** and pushes every business difference into declarative JSON.
+
+One codebase serves three business domains. Swapping a scene configuration file switches entity types, relation types, metric weights, alert rules and terminology — **without touching a line of Java**.
+
+| Aspect | Detail |
+|---|---|
+| **Architecture** | 10 microservices behind a single gateway, Spring Boot 3.2.5 on JDK 17 |
+| **Graph layer** | Neo4j 5.20 — three physically isolated instances (992 / 500 / 300 nodes), cross-scene queries return empty by design |
+| **Graph algorithms** | PageRank influence ranking, LPA community detection, WCC connected components, common-neighbour recommendation |
+| **AI pipeline** | NL2SQL restricted to a read-only replica with single-statement and 5-second guards; GraphRAG citation IDs verified in code rather than trusted from the model; portrait reports read pre-computed views |
+| **Data layer** | PostgreSQL 18 + pgvector, Redis, Kafka, MinIO, Hudi / Spark / Flink lakehouse |
+| **Deployment** | Docker Compose, 20 containers, single command |
+| **Quality** | 646 backend tests, 300 frontend tests, 34-page browser inspection |
+
+The design thesis is narrow: **let configuration own what the business varies, let code own what it does not** — algorithms, storage engines and external adapters stay in code, because a JSON file that claims to define an algorithm is only a harder-to-debug program.
+
+---
+
 ## 目录
 
 - [解决什么问题](#解决什么问题)
